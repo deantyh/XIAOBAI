@@ -33,10 +33,11 @@ idf.py build flash
 # 唤醒词与表情（V0.0.6 起）
 
 **唤醒词**：
-- **V0.0.8（诊断版）**：临时退回 WakeNet 固定模型 `nihaoxiaozhi`，即「你好小智」。目的是与 V0.0.7（MultiNet「你好小白」）做单变量对比，验证联网后重启是否由 MultiNet 大模型引起。本版保留表情与关闭自动 OTA 的设置。
-- **V0.0.6 / V0.0.7**：Multinet 自定义命令词「你好小白」（拼音 `ni hao xiao bai`），离线识别。
+- **V0.1.0 起**：恢复 Multinet 自定义命令词「你好小白」（拼音 `ni hao xiao bai`），离线识别。同时通过 `CONFIG_SEND_WAKE_WORD_DATA=n` 关闭唤醒词音频上传（省下编码任务栈与 Opus 编码器内存），缓解 V0.0.6/0.7 出现的联网重启问题。
+- **V0.0.8 / V0.0.9（诊断期）**：临时退回 WakeNet「你好小智」用于定位重启根因（已确认为 MultiNet 资源压力）。
+- V0.0.6 / V0.0.7：Multinet「你好小白」初版，存在联网重启问题（根因：MultiNet 大模型 + 唤醒词上传内存叠加）。
 
-如需在自定义唤醒词版本调整灵敏度，在 menuconfig 中修改：
+如需调整灵敏度，在 menuconfig 中修改：
 
 ```bash
 Xiaozhi Assistant -> Wake Word -> Custom Wake Word Threshold (%)

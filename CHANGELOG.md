@@ -3,6 +3,36 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.1.0] - 2026-12-09
+
+大版本：恢复「你好小白」自定义唤醒词（MultiNet），并做针对性内存优化，缓解 V0.0.6/0.7 出现的联网重启问题。
+
+### 背景 / Context
+- V0.0.8 单变量验证确认：重启根因是 MultiNet 大模型的资源压力（WakeNet 版不重启）。
+- MultiNet 固有开销：约 3.4MB 模型常驻 PSRAM + 独立检测路径；此外唤醒词音频上传链路还会带来一次性开销：28KB 编码任务栈（PSRAM）+ Opus 编码器内存 + 32KB 音频缓存。
+- 本版策略：保留 MultiNet，砍掉「唤醒词音频上传」整条链路。
+
+### 新增 / Changed
+- **唤醒词恢复**：云端构建 `--wake-word` 由 `nihaoxiaozhi` 改回 `custom`（MultiNet `mn6_cn`「你好小白」）。
+- **关闭唤醒词音频上传**：config.json（240x320-dl 变体）注入 `CONFIG_SEND_WAKE_WORD_DATA=n`：
+  - 应用层走 `#else` 干净分支（只放提示音进聆听态，不再上传唤醒词音频，对话音频不受影响）；
+  - `custom_wake_word.cc` 的 32KB 音频缓存不再分配（原 `#if` 保护）。
+- **编码任务彻底短路**：`afe_audio_engine.cc` 的 `EncodeWakeWordData()` 入口新增 `#if !CONFIG_SEND_WAKE_WORD_DATA return;`。此前该调用点（`BeginWakeWordInvoke`）不受开关保护，即使配置关闭仍会创建编码任务、分配 28KB 栈并打开 Opus 编码器；短路后这些开销全部消除。对 `SEND_WAKE_WORD_DATA=y` 的构建编译产物无任何影响。
+
+### 保留 / Unchanged
+- V0.0.9 的屏幕反色修复（NO_IPS 变体）、12 张小白表情、`--disable-ota-upgrade` 关闭自动 OTA。
+
+### 风险与验证 / Verification
+- 若本版联网后仍重启 → 内存优化不足，剩余根因为供电（brownout）或 PSRAM 余量不足，软件层面无更多安全余量可挤，需硬件改善（更粗短电源线、5V/2A 以上电源、电源入口加 470µF 以上电容）。
+- 需实机验证：喊「你好小白」能稳定唤醒、联网不重启、表情/主题颜色保持正常。
+
+### 修改 / Changed（文件）
+- `.github/workflows/build-custom.yml`
+- `main/boards/bread-compact-wifi-s3cam/config.json`
+- `main/audio/engines/afe_audio_engine.cc`
+- `main/boards/bread-compact-wifi-s3cam/README.md`
+- `VERSION` / `CMakeLists.txt` / `CHANGELOG.md` / `releases/README.md`
+
 ## [V0.0.9] - 2026-12-09
 
 修复从 V0.0.1 起就存在的**屏幕整体反色**问题（历史遗留，与唤醒词/表情改动无关）。

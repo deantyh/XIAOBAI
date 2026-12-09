@@ -535,6 +535,13 @@ void AfeAudioEngine::OutputRawAudio(const std::vector<int16_t>& data) {
 }
 
 void AfeAudioEngine::EncodeWakeWordData() {
+#if !CONFIG_SEND_WAKE_WORD_DATA
+    // Wake-word audio upload is disabled: the application never consumes the
+    // encoded opus packets, so skip allocating the encode task stack (24-28KB
+    // PSRAM) and the opus encoder entirely. GetWakeWordOpus() is likewise
+    // unreachable from the application in this configuration.
+    return;
+#endif
     if (wake_detector_ == WakeDetector::kMultiNet) {
         custom_wake_word_->EncodeWakeWordData();
         return;
