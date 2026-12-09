@@ -531,10 +531,21 @@ void Application::CheckNewVersion() {
         retry_delay = 10;  // Reset retry delay
 
         if (ota_->HasNewVersion()) {
+#if defined(CONFIG_DISABLE_OTA_UPGRADE) && CONFIG_DISABLE_OTA_UPGRADE
+            // V0.0.7: keep the OTA endpoint query (it also delivers MQTT/WebSocket
+            // and activation settings) but never download or flash the reported
+            // firmware. This is a diagnostic build for the s3cam custom board,
+            // which was stuck in an upgrade/reboot loop against the public server.
+            ESP_LOGW(TAG,
+                     "Automatic firmware OTA upgrade disabled by config; "
+                     "ignoring server firmware %s",
+                     ota_->GetFirmwareVersion().c_str());
+#else
             if (UpgradeFirmware(ota_->GetFirmwareUrl(), ota_->GetFirmwareVersion())) {
                 return;  // This line will never be reached after reboot
             }
             // If upgrade failed, continue to normal operation
+#endif
         }
 
         // No new version, mark the current version as valid

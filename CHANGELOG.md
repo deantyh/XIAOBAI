@@ -3,6 +3,35 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.0.7] - 2026-12-09
+
+诊断版本：关闭固件自动 OTA 升级，用于验证 V0.0.6 实机「联网后一直重启」是否由 OTA 升级/ reboot 循环引起。唤醒词「你好小白」与 12 张小白表情全部保留。
+
+### 修复 / Fixed
+- **联网后反复重启（待验证）**：V0.0.6 联网后屏幕停在「检查新版本...」并持续重启。V0.0.7 保留 OTA 端点查询（MQTT/WebSocket/激活配置仍从该端点下发，缺了设备连不上服务器），但不再下载/刷写服务器报告的固件镜像，从而断开可能的「检测到新版本 → 刷入 → 自动重启 → 再次检测」循环。若本版不再重启，即可确认根因在 OTA 环节；若仍重启，则转向供电/PSRAM/Multinet 资源方向排查。
+
+### 新增 / Added
+- **Kconfig 开关 `CONFIG_DISABLE_OTA_UPGRADE`（实际符号 `CONFIG_DISABLE_OTA_UPGRADE`）**：默认 `n`（保持原有自动升级行为），置 `y` 时跳过固件刷写分支但保留配置拉取。
+- **构建参数 `--disable-ota-upgrade`**：`scripts/build.py` 新增该开关，向 sdkconfig 注入 `CONFIG_DISABLE_OTA_UPGRADE=y` 并做 Kconfig 校验；仅影响构建配置，不改唤醒词/表情/网络协议。云端 `build-custom.yml` 已启用。
+
+### 修改 / Changed
+- `main/application.cc`：`CheckNewVersion()` 的升级分支用编译期开关包裹；禁用时打印 `Automatic firmware OTA upgrade disabled by config; ignoring server firmware ...` 日志并继续正常启动。
+- 根 `CMakeLists.txt`：`PROJECT_VER` 由 `0.0.6` 改为 `0.0.7`（固件命名/内部版本取自此处）。
+- `VERSION`：`V0.0.6` → `V0.0.7`。
+
+### 验证 / Verification
+- 本地已验证：Python 语法、参数贯穿 CLI→build_board→sdkconfig→校验链路、Kconfig 符号存在、版本比较逻辑不受影响。
+- 需实机验证：烧录本版后联网不再重启；若仍重启，需抓串口日志（重点看 `Ota:` 输出与是否出现 panic/Guru Meditation）以区分供电/内存问题。
+
+### 修改 / Changed（文件）
+- `VERSION`
+- `CMakeLists.txt`
+- `CHANGELOG.md`
+- `main/Kconfig.projbuild`
+- `main/application.cc`
+- `scripts/build.py`
+- `.github/workflows/build-custom.yml`
+
 ## [V0.0.6] - 2026-12-09
 
 唤醒词从「你好小智」改为「你好小白」，并为小白换上专属表情图片集，覆盖完整交互状态机。

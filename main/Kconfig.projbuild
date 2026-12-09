@@ -6,6 +6,15 @@ config OTA_URL
     help
         The application will access this URL to check for new firmwares and server address.
 
+config DISABLE_OTA_UPGRADE
+    bool "Disable automatic firmware OTA upgrade"
+    default n
+    help
+        Still query the OTA endpoint for MQTT/WebSocket/activation settings, but
+        do not download or flash the firmware image it reports. Useful for
+        custom boards whose firmware is built and flashed manually, and to
+        avoid OTA upgrade/reboot loops against a public server.
+
 choice
     prompt "Flash Assets"
     default FLASH_DEFAULT_ASSETS if !USE_EMOTE_MESSAGE_STYLE

@@ -1546,6 +1546,7 @@ def build_board(
     language: Optional[str] = None,
     wake_word: Optional[str] = None,
     build_options: Optional[dict[str, object]] = None,
+    disable_ota_upgrade: bool = False,
     idf_version: tuple[int, int, int] = (6, 0, 0),
 ) -> None:
     """Compile one specified variant of the specified board type.
@@ -1558,6 +1559,7 @@ def build_board(
         language: optional locale such as zh-CN; defaults to en-US when omitted
         wake_word: optional model/alias; otherwise selected from language and board support
         build_options: optional semantic, board-validated option values
+        disable_ota_upgrade: keep OTA config fetch but skip firmware flashing
     """
     cfg_path = _BOARDS_DIR / Path(board_type) / config_filename
     if not cfg_path.exists():
@@ -1638,6 +1640,11 @@ def build_board(
         validation_symbols.append(
             ([option.split("=", 1)[0]], "--language")
         )
+        if disable_ota_upgrade:
+            user_options.append("CONFIG_DISABLE_OTA_UPGRADE=y")
+            validation_symbols.append(
+                (["CONFIG_DISABLE_OTA_UPGRADE"], "--disable-ota-upgrade")
+            )
         wake_word_supported = _board_supports_wake_word(target, sdkconfig_append)
         requested_wake_word = wake_word
         if requested_wake_word is None:
@@ -1828,6 +1835,15 @@ def main(argv: Optional[list[str]] = None) -> None:
         help="Also recreate releases/v<version>_<name>.zip",
     )
     parser.add_argument(
+        "--disable-ota-upgrade",
+        action="store_true",
+        help=(
+            "Still query the OTA endpoint for MQTT/WebSocket/activation settings, "
+            "but skip downloading/flashing the firmware it reports. Useful for "
+            "custom firmware that is flashed manually."
+        ),
+    )
+    parser.add_argument(
         "--select-changed",
         action="store_true",
         help="Read changed paths from stdin and output the affected variants as JSON",
@@ -1850,6 +1866,7 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.wake_word
             or args.build_options_json
             or args.zip
+            or args.disable_ota_upgrade
             or args.json
         ):
             parser.error("--select-changed cannot be combined with build or list options")
@@ -1869,6 +1886,7 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.wake_word
             or args.build_options_json
             or args.zip
+            or args.disable_ota_upgrade
         ):
             parser.error(
                 "--list-languages cannot be combined with build or other "
@@ -1890,6 +1908,7 @@ def main(argv: Optional[list[str]] = None) -> None:
             or args.wake_word
             or args.build_options_json
             or args.zip
+            or args.disable_ota_upgrade
         ):
             parser.error(
                 "--list-wake-words cannot be combined with build or other "
@@ -1996,6 +2015,7 @@ def main(argv: Optional[list[str]] = None) -> None:
             language=args.language,
             wake_word=args.wake_word,
             build_options=parsed_build_options,
+            disable_ota_upgrade=args.disable_ota_upgrade,
             idf_version=idf_version,
         )
 
