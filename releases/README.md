@@ -2,7 +2,20 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.2.4（当前推荐版本）
+## V0.2.5（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：**修复「解码失败7」——缩略图/全屏照片不显示**。V0.2.4 实机（拍照 2560×1920 ✓、唤醒 ✓）相册状态栏显示「解码失败7」。根因：QSXGA 照片全尺寸解码为 RGB565 需 ≈9.4MB，8MB PSRAM 装不下。改用 esp_new_jpeg 内置 scale 级（8 倍数目标、最大 1/8）：缩略图按宽 320 解码（≈150KB），全屏按宽 640 解码（≈600KB）。
+- 保留：V0.2.4 全部（QSXGA 拍照 / SD 20MHz+降级 / 唤醒阈值 10 / SIMD 对齐 / 全黑检测 / 失败计数）。
+- 固件文件：
+  - `V0.2.5_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `24c89c0a78a2759ce11e717e583a6811`）
+  - `V0.2.5_bread-compact-wifi-s3cam-240x320-dl.zip`（3,958,058 字节，MD5 `d587e7838a9fc6db6a851b5cf3f91406`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.5`；含 SdPhotoStore/PhotoAlbum/self.album.*/QSXGA 拍照路径/缩放解码（scaling decode）；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.5>
+- 云端构建：Actions run `48336300616`（commit `b1b3f69`），success。
+- 需实机验证：①相册缩略图全部显示、无「解码失败N」；②全屏显示且顶部「第N张/共M张」对应；③若仍有失败计数请截图反馈。
+
+## V0.2.4（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更（四项实机反馈一次解决）：
