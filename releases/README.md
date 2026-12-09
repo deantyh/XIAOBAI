@@ -2,7 +2,19 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.0.7（当前推荐版本·诊断版）
+## V0.0.8（当前推荐版本·诊断版）
+
+- 发布日期：2026-12-09
+- 主要变更：唤醒词退回 V0.0.5 的 WakeNet「你好小智」（`wn9_nihaoxiaozhi_tts`），用于验证 V0.0.6/0.7「联网后一直重启」是否由 MultiNet 自定义唤醒词大模型引起。相对 V0.0.7 **只改唤醒词一项**，表情与关闭自动 OTA 保持不变。
+- 固件文件：
+  - `V0.0.8_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（9,821,827 字节，MD5 `797a0a9406a256585179fdddfa0f69ec`）
+  - `V0.0.8_bread-compact-wifi-s3cam-240x320-dl.zip`（2,697,744 字节，MD5 `4639d0fe77fc2e614f6c8c9aebfa14aa`；内含 merged-binary.bin）
+- 内部版本号核验：二进制内 `0.0.8`（偏移 0x20030）；含 `wn9_nihaoxiaozhi_tts`，**不含** `ni hao xiao bai` 自定义命令；体积由 V0.0.7 的 13.23 MB 缩回 9.82 MB。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.0.8>
+- 云端构建：Actions run `48237189795`（commit `37a81305`），success。workflow 使用 `--wake-word nihaoxiaozhi --disable-ota-upgrade`。
+- 预期结果：联网后不再重启 → 确认 MultiNet 是根因，后续在保留「你好小白」前提下优化内存/供电；若仍重启 → 排除唤醒词，转向表情或供电方向，需串口日志。
+
+## V0.0.7（旧版 · 诊断版）
 
 - 发布日期：2026-12-09
 - 主要变更：关闭固件自动 OTA 升级，用于验证 V0.0.6 实机「联网后一直重启」是否由 OTA 升级/reboot 循环引起。保留唤醒词「你好小白」与 12 张小白表情；仍查询 OTA 端点以获取 MQTT/WebSocket/激活配置，仅跳过固件的下载与刷写。
