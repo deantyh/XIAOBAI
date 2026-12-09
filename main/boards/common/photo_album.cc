@@ -7,9 +7,9 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_jpeg_dec.h>
+#include <esp_lvgl_port.h>
 
 #include "board.h"
-#include "display.h"
 #include "lvgl_theme.h"
 #include "mcp_server.h"
 #include "sd_photo_store.h"
@@ -144,8 +144,7 @@ void PhotoAlbum::Init() {
     mcp_server.AddTool("self.album.open",
                        "打开屏幕上的相册（缩略图网格视图，可翻页）。当用户想浏览、查看拍过的照片时使用。",
                        PropertyList(),
-                       [this](const PropertyList& properties,
-                              const McpRequestContext& context) -> ToolResult {
+                       [this](const PropertyList& properties) -> ToolResult {
                            bool ok = Open();
                            if (!ok) {
                                return std::unexpected(std::string("Failed to open album"));
@@ -157,8 +156,7 @@ void PhotoAlbum::Init() {
     mcp_server.AddTool("self.album.show_latest",
                        "打开相册并全屏显示最新拍的一张照片。",
                        PropertyList(),
-                       [this](const PropertyList& properties,
-                              const McpRequestContext& context) -> ToolResult {
+                       [this](const PropertyList& properties) -> ToolResult {
                            bool ok = OpenLatest();
                            if (!ok) {
                                return std::unexpected(std::string("Failed to open latest photo"));
@@ -170,8 +168,7 @@ void PhotoAlbum::Init() {
     mcp_server.AddTool("self.album.next",
                        "相册翻到下一张（全屏视图）或下一页（网格视图）。",
                        PropertyList(),
-                       [this](const PropertyList& properties,
-                              const McpRequestContext& context) -> ToolResult {
+                       [this](const PropertyList& properties) -> ToolResult {
                            Next();
                            return ReturnValue{true};
                        });
@@ -179,8 +176,7 @@ void PhotoAlbum::Init() {
     mcp_server.AddTool("self.album.prev",
                        "相册翻到上一张（全屏视图）或上一页（网格视图）。",
                        PropertyList(),
-                       [this](const PropertyList& properties,
-                              const McpRequestContext& context) -> ToolResult {
+                       [this](const PropertyList& properties) -> ToolResult {
                            Prev();
                            return ReturnValue{true};
                        });
@@ -188,8 +184,7 @@ void PhotoAlbum::Init() {
     mcp_server.AddTool("self.album.close",
                        "关闭相册，回到机器人聊天界面。",
                        PropertyList(),
-                       [this](const PropertyList& properties,
-                              const McpRequestContext& context) -> ToolResult {
+                       [this](const PropertyList& properties) -> ToolResult {
                            Close();
                            return ReturnValue{true};
                        });
@@ -197,13 +192,10 @@ void PhotoAlbum::Init() {
 }
 
 bool PhotoAlbum::Open() {
-    auto display = Board::GetInstance().GetDisplay();
-    if (display == nullptr) {
-        return false;
-    }
     auto& store = SdPhotoStore::GetInstance();
+
     if (!store.IsMounted()) {
-        display->Lock();
+        lvgl_port_lock(0);
         if (root_ == nullptr) {
             BuildUI();
         }
@@ -214,14 +206,14 @@ bool PhotoAlbum::Open() {
         lv_label_set_text(empty_label_, "未检测到SD卡");
         open_ = true;
         fullscreen_ = false;
-        display->Unlock();
+        lvgl_port_unlock();
         return true;
     }
 
     // Decode outside the lock: refresh the photo list first.
     auto photos = store.ListPhotos(0);
 
-    display->Lock();
+    lvgl_port_lock(0);
     if (root_ == nullptr) {
         BuildUI();
     }
@@ -237,7 +229,7 @@ bool PhotoAlbum::Open() {
     } else {
         ShowGrid();
     }
-    display->Unlock();
+    lvgl_port_unlock();
     return true;
 }
 
@@ -245,8 +237,7 @@ bool PhotoAlbum::OpenLatest() {
     if (!Open()) {
         return false;
     }
-    auto display = Board::GetInstance().GetDisplay();
-    if (photos_.empty() || display == nullptr) {
+    if (photos_.empty()) {
         return false;
     }
     ShowFullscreen(0);
@@ -254,8 +245,7 @@ bool PhotoAlbum::OpenLatest() {
 }
 
 void PhotoAlbum::ShowFullscreen(int index) {
-    auto display = Board::GetInstance().GetDisplay();
-    if (display == nullptr || photos_.empty()) {
+    if (photos_.empty()) {
         return;
     }
     if (index < 0) {
@@ -281,7 +271,7 @@ void PhotoAlbum::ShowFullscreen(int index) {
         return;
     }
 
-    display->Lock();
+    lvgl_port_lock(0);
     uint8_t* old_data = fs_data_;
     fs_data_ = rgb;
     FillImageDsc(&fs_dsc_, fs_data_, w, h);
@@ -298,23 +288,18 @@ void PhotoAlbum::ShowFullscreen(int index) {
     if (old_data) {
         heap_caps_free(old_data);
     }
-    display->Unlock();
+    lvgl_port_unlock();
 }
 
 void PhotoAlbum::Close() {
-    auto display = Board::GetInstance().GetDisplay();
-    if (display == nullptr || root_ == nullptr) {
+    if (root_ == nullptr) {
         open_ = false;
         return;
     }
-    display->Lock();
+    lvgl_port_lock(0);
     lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);
     open_ = false;
     fullscreen_ = false;
-    display->Unlock();
-
-    // Release decoded image buffers (free RAM while the album is not in use).
-    display->Lock();
     for (int i = 0; i < kPhotosPerPage; ++i) {
         ClearThumbSlot(i);
     }
@@ -322,7 +307,7 @@ void PhotoAlbum::Close() {
         heap_caps_free(fs_data_);
         fs_data_ = nullptr;
     }
-    display->Unlock();
+    lvgl_port_unlock();
 }
 
 void PhotoAlbum::Next() {
@@ -497,20 +482,16 @@ void PhotoAlbum::RefreshStatusLabel() {
     if (photos_.empty()) {
         return;
     }
-    auto display = Board::GetInstance().GetDisplay();
-    if (display == nullptr) {
-        return;
-    }
     // Recursive lock: safe both from locked contexts (Open) and unlocked
     // ones (Next/Prev called from MCP task).
-    display->Lock();
+    lvgl_port_lock(0);
     int total_pages = ((int)photos_.size() + kPhotosPerPage - 1) / kPhotosPerPage;
     char label[64];
     snprintf(label, sizeof(label), "相册 共%d张", (int)photos_.size());
     lv_label_set_text(status_label_, label);
     snprintf(label, sizeof(label), "%d / %d页", grid_page_ + 1, total_pages);
     lv_label_set_text(page_label_, label);
-    display->Unlock();
+    lvgl_port_unlock();
 }
 
 void PhotoAlbum::ClearThumbSlot(int slot) {
@@ -522,21 +503,16 @@ void PhotoAlbum::ClearThumbSlot(int slot) {
 }
 
 void PhotoAlbum::LoadGridThumbs() {
-    auto display = Board::GetInstance().GetDisplay();
-    if (display == nullptr) {
-        return;
-    }
-
     int first = grid_page_ * kPhotosPerPage;
     for (int i = 0; i < kPhotosPerPage; ++i) {
         int idx = first + i;
         lv_obj_t* img = thumb_imgs_[i];
 
         if (idx >= (int)photos_.size()) {
-            display->Lock();
+            lvgl_port_lock(0);
             ClearThumbSlot(i);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
-            display->Unlock();
+            lvgl_port_unlock();
             continue;
         }
 
@@ -544,9 +520,9 @@ void PhotoAlbum::LoadGridThumbs() {
         uint8_t* jpeg = nullptr;
         size_t jpeg_len = 0;
         if (!SdPhotoStore::GetInstance().ReadPhoto(photos_[idx], &jpeg, &jpeg_len)) {
-            display->Lock();
+            lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
-            display->Unlock();
+            lvgl_port_unlock();
             continue;
         }
         uint8_t* rgb = nullptr;
@@ -556,9 +532,9 @@ void PhotoAlbum::LoadGridThumbs() {
         bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h);
         free(jpeg);
         if (!decoded) {
-            display->Lock();
+            lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
-            display->Unlock();
+            lvgl_port_unlock();
             continue;
         }
 
@@ -566,21 +542,21 @@ void PhotoAlbum::LoadGridThumbs() {
                                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (thumb == nullptr) {
             heap_caps_free(rgb);
-            display->Lock();
+            lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
-            display->Unlock();
+            lvgl_port_unlock();
             continue;
         }
         DownscaleRgb565(rgb, w, h, thumb, kThumbW, kThumbH);
         heap_caps_free(rgb);
 
-        display->Lock();
+        lvgl_port_lock(0);
         ClearThumbSlot(i);
         thumbs_[i].data = thumb;
         FillImageDsc(&thumbs_[i].dsc, thumb, kThumbW, kThumbH);
         lv_image_set_src(img, &thumbs_[i].dsc);
         lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
-        display->Unlock();
+        lvgl_port_unlock();
     }
 }
 
