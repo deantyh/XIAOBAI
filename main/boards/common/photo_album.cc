@@ -149,7 +149,18 @@ void PhotoAlbum::Init() {
                            if (!ok) {
                                return std::unexpected(std::string("Failed to open album"));
                            }
-                           return ReturnValue{std::string("{\"opened\": true, \"photos\": " +
+                           auto& store = SdPhotoStore::GetInstance();
+                           if (!store.IsMounted()) {
+                               // Surface the reason so the assistant can tell the user.
+                               std::string err = store.MountError();
+                               if (err.empty()) {
+                                   err = "未检测到SD卡";
+                               }
+                               return ReturnValue{std::string(
+                                   "{\"opened\": true, \"sd\": false, \"photos\": 0, \"error\": \"" +
+                                   err + "\"}，请把该错误信息告诉用户")};
+                           }
+                           return ReturnValue{std::string("{\"opened\": true, \"sd\": true, \"photos\": " +
                                                           std::to_string(photos_.size()) + "}")};
                        });
 
@@ -194,6 +205,11 @@ void PhotoAlbum::Init() {
 bool PhotoAlbum::Open() {
     auto& store = SdPhotoStore::GetInstance();
 
+    // Card may have been inserted after boot: retry the mount on each open.
+    if (!store.IsMounted()) {
+        store.RetryMount();
+    }
+
     if (!store.IsMounted()) {
         lvgl_port_lock(0);
         if (root_ == nullptr) {
@@ -203,7 +219,9 @@ bool PhotoAlbum::Open() {
         lv_obj_add_flag(grid_container_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(fs_container_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(empty_label_, "未检测到SD卡");
+        lv_label_set_text(empty_label_,
+                          store.MountError().empty() ? "未检测到SD卡"
+                                                     : store.MountError().c_str());
         open_ = true;
         fullscreen_ = false;
         lvgl_port_unlock();

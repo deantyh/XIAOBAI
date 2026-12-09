@@ -28,7 +28,15 @@ public:
     // Safe to call repeatedly.
     bool Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0);
 
+    // Re-attempt mounting with the pins saved by the last Mount() call.
+    // Used when the card is inserted after boot.
+    bool RetryMount();
+
     bool IsMounted() const { return mounted_; }
+
+    // Human-readable description of the last mount failure (empty when
+    // mounted or never attempted).
+    const std::string& MountError() const { return mount_error_; }
 
     // Write a JPEG blob as /sdcard/DCIM/IMG_YYYYMMDD_HHMMSS.jpg
     // (sequence suffix _1/_2 on name collisions). Returns the saved path or
@@ -50,6 +58,13 @@ private:
     SdPhotoStore(const SdPhotoStore&) = delete;
     SdPhotoStore& operator=(const SdPhotoStore&) = delete;
 
+    // Caller must hold mutex_.
+    bool TryMountLocked();
+
     bool mounted_ = false;
+    gpio_num_t saved_clk_ = GPIO_NUM_NC;
+    gpio_num_t saved_cmd_ = GPIO_NUM_NC;
+    gpio_num_t saved_d0_ = GPIO_NUM_NC;
+    std::string mount_error_;
     SemaphoreHandle_t mutex_ = nullptr;
 };

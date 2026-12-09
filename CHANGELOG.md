@@ -3,6 +3,26 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.2] - 2026-12-09
+
+小版本：**SD 挂载失败可诊断**。V0.2.1 实机反馈 SD 仍挂载失败（相册显示「未检测到SD卡」），但用户没有串口看不到具体原因。本版把挂载错误暴露到两个通道：
+
+### 新增 / Added
+- `SdPhotoStore` 记录最近一次挂载失败的错误码与名称（如 `0x109 ESP_ERR_NOT_FOUND`），新增 `RetryMount()`（用已保存引脚重试）。
+- **打开相册自动重试挂载**：卡是开机后才插的也能在下次「打开相册」时被识别。
+- **相册界面显示具体错误**：原来只有「未检测到SD卡」，现在显示错误码。
+- **语音直接播报原因**：`self.album.open` 返回 JSON 增加 `sd` 与 `error` 字段，并指示助手把错误告诉用户（例如卡没插好 → 提示重插；格式不对 → 提示格 FAT32）。
+
+### 修改 / Changed
+- `main/boards/common/sd_photo_store.{h,cc}`（错误记录 + RetryMount + TryMountLocked）
+- `main/boards/common/photo_album.cc`（重试挂载 + 界面/工具错误透出）
+- `VERSION` / `CMakeLists.txt` → 0.2.2
+
+### 判定 / Diagnostics
+- 烧录本版后喊「打开相册」，语音会报出挂载失败的具体错误码：
+  - `ESP_ERR_NOT_FOUND` 类 → 卡未识别：检查卡是否插到位 / 卡座引脚（V1.6 板如与 39/38/40 不符需再查）；
+  - `ESP_ERR_INVALID_STATE`/`ESP_FAIL` 类 → 卡能通信但挂载失败：**卡不是 FAT32**（exFAT/NTFS 需格式化为 FAT32）。
+
 ## [V0.2.1] - 2026-12-09
 
 小版本：SD 卡从「SPI 共享总线待定引脚」改为**板载卡座真实接线（SDMMC 1-bit）**，激活 GOOUUU ESP32-S3-CAM 上的 TF 卡。

@@ -51,22 +51,41 @@ bool SdPhotoStore::Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0) {
     if (mounted_) {
         return true;
     }
-    // Slot pins unknown (GPIO_NUM_NC): skip silently, degrade gracefully.
+    saved_clk_ = clk;
+    saved_cmd_ = cmd;
+    saved_d0_ = d0;
+    // Fall through to the shared mount attempt below (mutex still held).
     if (clk == GPIO_NUM_NC || cmd == GPIO_NUM_NC || d0 == GPIO_NUM_NC) {
         ESP_LOGI(TAG, "SD card pins not configured (clk=%d cmd=%d d0=%d), skip mount",
                  clk, cmd, d0);
+        mount_error_ = "SD卡引脚未配置";
         return false;
     }
+    return TryMountLocked();
+}
 
+bool SdPhotoStore::RetryMount() {
+    MutexGuard guard(mutex_);
+    if (mounted_) {
+        return true;
+    }
+    if (saved_clk_ == GPIO_NUM_NC || saved_cmd_ == GPIO_NUM_NC || saved_d0_ == GPIO_NUM_NC) {
+        return false;
+    }
+    return TryMountLocked();
+}
+
+// Caller must hold mutex_.
+bool SdPhotoStore::TryMountLocked() {
     // Native SDMMC controller, 1-bit mode (GOOUUU ESP32-S3-CAM slot wiring).
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz
 
     sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
     slot_config.width = 1;
-    slot_config.clk = clk;
-    slot_config.cmd = cmd;
-    slot_config.d0 = d0;
+    slot_config.clk = saved_clk_;
+    slot_config.cmd = saved_cmd_;
+    slot_config.d0 = saved_d0_;
     slot_config.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
     esp_vfs_fat_mount_config_t mount_config = {};
@@ -77,7 +96,10 @@ bool SdPhotoStore::Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0) {
     sdmmc_card_t* card = nullptr;
     esp_err_t err = esp_vfs_fat_sdmmc_mount(kMountPoint, &host, &slot_config, &mount_config, &card);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "SD card mount failed: %s (card must be FAT32)", esp_err_to_name(err));
+        char buf[96];
+        snprintf(buf, sizeof(buf), "0x%x %s（卡需FAT32）", (unsigned)err, esp_err_to_name(err));
+        mount_error_ = buf;
+        ESP_LOGW(TAG, "SD card mount failed: %s", buf);
         return false;
     }
 
@@ -88,6 +110,7 @@ bool SdPhotoStore::Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0) {
     }
 
     mounted_ = true;
+    mount_error_.clear();
     ESP_LOGI(TAG, "SD card mounted at %s (%lluMB)", kMountPoint,
              ((uint64_t)card->csd.capacity) / (1024 * 1024));
     return true;
