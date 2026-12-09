@@ -2,7 +2,22 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.0.8（当前推荐版本·诊断版）
+## V0.0.9（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：修复从 V0.0.1 起就存在的**屏幕整体反色**（历史遗留）。把 LCD 变体由 IPS（`DISPLAY_INVERT_COLOR=true`）切到项目现成的 `CONFIG_LCD_ST7789_240X320_NO_IPS`（`false`），两变体除该标志外其余 11 项显示参数完全一致，属严格单变量修复。
+- 修复的现象：深浅色主题背景黑白颠倒、白色机器人表情显示为「黑色小人」、拍照预览颜色失真——三者同源，均为面板寄存器级整体取反。
+- 保留：唤醒词 WakeNet「你好小智」（V0.0.8 的稳定配置）、12 张小白表情、关闭自动 OTA。
+- 固件文件：
+  - `V0.0.9_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（9,821,827 字节，MD5 `a544c4cee48ff0f200f55a4701263a9c`）——云端 Actions 产物
+  - `V0.0.9_bread-compact-wifi-s3cam-240x320-dl.zip`（2,697,738 字节，MD5 `9e639d6fc2634864a79a3c2d1bc1a657`；内含 merged-binary.bin）
+    - 注：该 zip 因云端 artifact 下载重定向多次超时，由已核验的 merged 固件本地等价打包，内含文件与 `_merged.bin` 字节完全一致；非 Actions 直接下载原件。
+- 内部版本号核验：二进制内 `0.0.9`（偏移 0x20030）；含 `wn9_nihaoxiaozhi_tts`，不含自定义命令词。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.0.9>
+- 云端构建：Actions run `48241644587`（commit `74d27fd5`），success。workflow 保持 `--wake-word nihaoxiaozhi --disable-ota-upgrade`。
+- 需实机验证：主题深浅色背景正常、表情恢复深蓝底白色机器人、拍照预览颜色正常、仍不重启。
+
+## V0.0.8（旧版 · 诊断版）
 
 - 发布日期：2026-12-09
 - 主要变更：唤醒词退回 V0.0.5 的 WakeNet「你好小智」（`wn9_nihaoxiaozhi_tts`），用于验证 V0.0.6/0.7「联网后一直重启」是否由 MultiNet 自定义唤醒词大模型引起。相对 V0.0.7 **只改唤醒词一项**，表情与关闭自动 OTA 保持不变。
