@@ -2,7 +2,19 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.0.9（当前推荐版本）
+## V0.1.0（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：恢复「你好小白」自定义唤醒词（MultiNet `mn6_cn`），同时关闭唤醒词音频上传（`CONFIG_SEND_WAKE_WORD_DATA=n` + 编码任务编译期短路），消除编码任务栈（28KB PSRAM）、Opus 编码器与 32KB 缓存开销，缓解 V0.0.6/0.7 的联网重启。
+- 保留：V0.0.9 反色修复（NO_IPS）、12 张小白表情、关闭自动 OTA。
+- 固件文件：
+  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（大小/MD5 见 Release）
+  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl.zip`（内含 merged-binary.bin）
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.1.0>
+- 云端构建：Actions run 见 Release 说明（commit 见 tag）。
+- 需实机验证：「你好小白」稳定唤醒、联网不重启。若仍重启 → 供电/PSRAM 硬件余量问题，需改善供电。
+
+## V0.0.9（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：修复从 V0.0.1 起就存在的**屏幕整体反色**（历史遗留）。把 LCD 变体由 IPS（`DISPLAY_INVERT_COLOR=true`）切到项目现成的 `CONFIG_LCD_ST7789_240X320_NO_IPS`（`false`），两变体除该标志外其余 11 项显示参数完全一致，属严格单变量修复。
