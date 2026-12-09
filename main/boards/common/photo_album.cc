@@ -53,29 +53,94 @@ bool DecodedImageLooksBlack(const uint8_t* rgb565, size_t rgb_len) {
 }
 
 bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t* out_len,
-                        int* out_w, int* out_h) {
+                        int* out_w, int* out_h, int max_w) {
     *out = nullptr;
     *out_len = 0;
     *out_w = 0;
     *out_h = 0;
-
-    jpeg_dec_handle_t dec = nullptr;
-    jpeg_dec_config_t config = {
-        .output_type = JPEG_PIXEL_FORMAT_RGB565_LE,
-        .rotate = JPEG_ROTATE_0D,
-    };
-    if (jpeg_dec_open(&config, &dec) != JPEG_ERR_OK) {
-        ESP_LOGE(TAG, "jpeg_dec_open failed");
-        return false;
-    }
 
     jpeg_dec_io_t* io = (jpeg_dec_io_t*)calloc(1, sizeof(jpeg_dec_io_t));
     jpeg_dec_header_info_t* info = (jpeg_dec_header_info_t*)heap_caps_aligned_alloc(
         16, sizeof(jpeg_dec_header_info_t), MALLOC_CAP_SPIRAM);
     bool ok = false;
     uint8_t* rgb = nullptr;
+    jpeg_dec_handle_t dec = nullptr;
+    if (io == nullptr || info == nullptr) {
+        if (io) free(io);
+        if (info) heap_caps_free(info);
+        return false;
+    }
+
+    // V0.2.5: a QSXGA photo (2560x1920) needs ~9.4 MB as full-size RGB565,
+    // which does not fit in the 8 MB PSRAM — the V0.2.4 "decode failed 7"
+    // screen. esp_new_jpeg has a built-in scale stage (target resolution must
+    // be multiples of 8, ratio at most 1/8), so we cap the decoded width:
+    // 320 for thumbnails (~150 KB), 640 for fullscreen (~600 KB).
+    //
+    // Two passes: open without scaling just to parse the header dimensions,
+    // then reopen with the scale stage configured and decode.
+    jpeg_dec_config_t probe_config = {};
+    probe_config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
+    probe_config.rotate = JPEG_ROTATE_0D;
+
+    int src_w = 0;
+    int src_h = 0;
     do {
-        if (io == nullptr || info == nullptr) {
+        if (jpeg_dec_open(&probe_config, &dec) != JPEG_ERR_OK) {
+            ESP_LOGE(TAG, "jpeg_dec_open failed");
+            dec = nullptr;
+            break;
+        }
+        io->inbuf = (unsigned char*)in;
+        io->inbuf_len = in_len;
+        if (jpeg_dec_parse_header(dec, io, info) < 0) {
+            ESP_LOGE(TAG, "jpeg_dec_parse_header failed");
+            break;
+        }
+        src_w = info->width;
+        src_h = info->height;
+    } while (false);
+    if (dec) {
+        jpeg_dec_close(dec);
+        dec = nullptr;
+    }
+    if (src_w <= 0 || src_h <= 0) {
+        free(io);
+        heap_caps_free(info);
+        return false;
+    }
+
+    int dst_w = src_w;
+    int dst_h = src_h;
+    if (max_w > 0 && src_w > max_w) {
+        // esp_new_jpeg scale: ratio at most 1/8, target multiples of 8.
+        int target = src_w / 8;
+        if (target > max_w) {
+            target = max_w;
+        }
+        target &= ~7;
+        if (target >= 8 && target < src_w) {
+            dst_w = target;
+            dst_h = (int)(((int64_t)src_h * target / src_w)) & ~7;
+            if (dst_h < 8) {
+                dst_h = 8;
+            }
+        }
+    }
+
+    jpeg_dec_config_t config = {};
+    config.output_type = JPEG_PIXEL_FORMAT_RGB565_LE;
+    config.rotate = JPEG_ROTATE_0D;
+    if (dst_w != src_w || dst_h != src_h) {
+        config.scale.width = dst_w;
+        config.scale.height = dst_h;
+        ESP_LOGI(TAG, "scaling decode %dx%d -> %dx%d", src_w, src_h, dst_w, dst_h);
+    }
+
+    do {
+        if (jpeg_dec_open(&config, &dec) != JPEG_ERR_OK) {
+            ESP_LOGE(TAG, "jpeg_dec_open failed");
+            dec = nullptr;
             break;
         }
         io->inbuf = (unsigned char*)in;
@@ -85,7 +150,9 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
             ESP_LOGE(TAG, "jpeg_dec_parse_header failed: %d", ret);
             break;
         }
-        size_t rgb_size = (size_t)info->width * info->height * 2;
+        // Slight overallocation (4 KB) guards against MCU-aligned output
+        // being a few bytes larger than the scale target.
+        size_t rgb_size = (size_t)dst_w * dst_h * 2 + 4096;
         // esp_new_jpeg uses SIMD on ESP32-S3 and requires 16-byte aligned
         // input/output buffers; plain heap_caps_malloc does not guarantee it.
         rgb = (uint8_t*)heap_caps_aligned_alloc(16, rgb_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -98,21 +165,22 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
         io->inbuf = (unsigned char*)in + consumed;
         io->inbuf_len = io->inbuf_remain;
         io->outbuf = rgb;
+        io->out_size = rgb_size;
 
         ret = jpeg_dec_process(dec, io);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "jpeg_dec_process failed: %d", ret);
             break;
         }
-        if (DecodedImageLooksBlack(rgb, rgb_size)) {
-            ESP_LOGE(TAG, "decoded image is all-black (%ux%u), treating as failure",
-                     (unsigned)info->width, (unsigned)info->height);
+        size_t data_size = (size_t)dst_w * dst_h * 2;
+        if (DecodedImageLooksBlack(rgb, data_size)) {
+            ESP_LOGE(TAG, "decoded image is all-black (%dx%d), treating as failure", dst_w, dst_h);
             break;
         }
         *out = rgb;
-        *out_len = rgb_size;
-        *out_w = info->width;
-        *out_h = info->height;
+        *out_len = data_size;
+        *out_w = dst_w;
+        *out_h = dst_h;
         rgb = nullptr;
         ok = true;
     } while (false);
@@ -126,7 +194,9 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
     if (info) {
         heap_caps_free(info);
     }
-    jpeg_dec_close(dec);
+    if (dec) {
+        jpeg_dec_close(dec);
+    }
     return ok;
 }
 
@@ -311,7 +381,9 @@ void PhotoAlbum::ShowFullscreen(int index) {
     size_t rgb_len = 0;
     int w = 0;
     int h = 0;
-    bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h);
+    // V0.2.5: fullscreen decodes at 640px width — enough for the 240x320
+    // panel, and the only way a QSXGA photo fits in PSRAM.
+    bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 640);
     free(jpeg);
     if (!decoded) {
         return;
@@ -582,7 +654,8 @@ void PhotoAlbum::LoadGridThumbs() {
         size_t rgb_len = 0;
         int w = 0;
         int h = 0;
-        bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h);
+        // V0.2.5: decode at thumbnail scale — full QSXGA decode does not fit PSRAM.
+        bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 320);
         free(jpeg);
         if (!decoded) {
             ++decode_failed_;
