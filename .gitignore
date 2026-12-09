@@ -24,3 +24,5 @@ mmap_generate_*.h
 .clangd
 build_log_dl.zip
 NEW/
+# XIAOBAI: local scratch space (image sources, sync scripts, previews) - not part of the release.
+.work/
