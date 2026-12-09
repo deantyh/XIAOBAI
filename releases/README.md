@@ -2,7 +2,20 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.2.1（当前推荐版本）
+## V0.2.2（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：**SD 挂载失败可诊断**——V0.2.1 实机 SD 仍挂载失败但用户无串口看日志。`SdPhotoStore` 记录挂载错误码与名称；打开相册自动重试挂载（开机后插卡可识别）；相册界面显示具体错误；`self.album.open` 返回 `sd`/`error` 字段让语音直接播报原因。
+- 诊断判定：`ESP_ERR_NOT_FOUND` 类 → 卡未识别（检查插卡到位 / 卡座引脚）；`ESP_ERR_INVALID_STATE`/`ESP_FAIL` 类 → 卡能通信但挂载失败 → **卡不是 FAT32**。
+- 固件文件：
+  - `V0.2.2_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `6ee79fbf5660f1d6a69e3a1d68668f89`）
+  - `V0.2.2_bread-compact-wifi-s3cam-240x320-dl.zip`（3,969,612 字节，MD5 `f8cabb956ddc6b8ee077cafbf5713d4c`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.2`；含 SdPhotoStore/PhotoAlbum/self.album.*/jpeg 解码；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.2>
+- 云端构建：Actions run `48300222933`（commit `c15666e`），success。
+- 需实机验证：改线（扬声器 39→14、40→48）后喇叭恢复发声；烧录本版后语音「打开相册」报出 SD 具体错误码。
+
+## V0.2.1（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：SD 卡激活——板型确认为 **GOOJUU（果云）ESP32-S3-CAM V1.6**，板载 TF 卡座硬连线 SDMMC 1-bit（CLK=39/CMD=38/D0=40，多来源交叉验证），固件从 SDSPI 共享总线切换到原生 SDMMC 1-bit。
