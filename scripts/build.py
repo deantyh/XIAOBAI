@@ -372,6 +372,23 @@ def _wake_word_sdkconfig_options(
             "CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_CN_MULTINET6_QUANT"
         ]
 
+    if normalized == "custom5":
+        # Same as "custom" but with the smaller MultiNet5 quantized Chinese
+        # model (mn5q8_cn, ~2.2MB flash vs mn6_cn ~3.7MB). Use when the mn6
+        # memory footprint is too high for the board.
+        if target not in _AFE_WAKE_WORD_TARGETS:
+            raise ValueError(
+                "Custom multinet wake word requires ESP32-S3, ESP32-P4, or ESP32-S31 with PSRAM"
+            )
+        options.extend((
+            "CONFIG_USE_CUSTOM_WAKE_WORD=y",
+            "CONFIG_SR_MN_CN_MULTINET5_RECOGNITION_QUANT8=y",
+        ))
+        return normalized, options, [
+            "CONFIG_USE_CUSTOM_WAKE_WORD",
+            "CONFIG_SR_MN_CN_MULTINET5_RECOGNITION_QUANT8",
+        ]
+
     if not _WAKE_WORD_MODEL_PATTERN.fullmatch(normalized):
         raise ValueError(
             f"Invalid wake word {wake_word!r}. Use 'disabled', "

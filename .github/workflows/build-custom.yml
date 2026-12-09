@@ -24,7 +24,7 @@ jobs:
           source "$IDF_PATH/export.sh"
           python scripts/build.py bread-compact-wifi-s3cam \
             --name bread-compact-wifi-s3cam-240x320-dl \
-            --language zh-CN --wake-word custom --disable-ota-upgrade --zip
+            --language zh-CN --wake-word custom5 --disable-ota-upgrade --zip
 
       - name: Upload merged binary
         uses: actions/upload-artifact@v7

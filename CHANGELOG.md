@@ -3,6 +3,35 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.1.1] - 2026-12-09
+
+小版本：「你好小白」最后一次软件手段——把 MultiNet 中文模型从 `mn6_cn` 换成更小的 `mn5q8_cn`。
+
+### 背景 / Context
+- V0.1.0 实机反馈：关闭唤醒词音频上传后**联网仍重启**，确认常规内存优化无效，剩余根因为 MultiNet 模型基础开销（PSRAM/内部RAM）或供电 brownout。
+- 本版是软件层面最后一张牌：换用 esp-sr 更小的中文命令词模型，若仍重启则基本锁定供电问题，需硬件改善。
+
+### 核实结论（esp-sr 2.4.7，工程锁定版本）
+- Kconfig 符号存在：`SR_MN_CN_MULTINET5_RECOGNITION_QUANT8`（mn5q8_cn，支持 ESP32-S3）。
+- 模型体积：mn5q8_cn 2.20MB vs mn6_cn 3.68MB，**省约 1.48MB flash**，运行时内存占用与算力开销同步更低。
+- ESP32-S3 预编译 `libmultinet.a` 内含 `multinet5_quantized8` 算子（11 处符号）。
+- 固件代码兼容：`custom_wake_word.cc` 按模型名通用加载（`esp_mn_handle_from_name`），无 mn6 专属调用。
+
+### 修改 / Changed
+- `scripts/build.py`：`_wake_word_sdkconfig_options()` 新增 `custom5` 特殊值（`CONFIG_USE_CUSTOM_WAKE_WORD=y` + `CONFIG_SR_MN_CN_MULTINET5_RECOGNITION_QUANT8=y`），原有 `custom`（mn6）保留不动。
+- `.github/workflows/build-custom.yml`：构建参数 `--wake-word custom` → `--wake-word custom5`。
+- `VERSION` / `CMakeLists.txt`：0.1.0 → 0.1.1。
+
+### 预期与风险 / Expectations
+- 预期固件体积比 V0.1.0 缩约 1.4MB（模型变小）。
+- 已知取舍：mn5q8 为量化 mn5 代模型，对部分发音的识别准确率略低于 mn6，唤醒灵敏度可能有轻微变化；「你好小白」为常规命令词，理论可用，需实机验证。
+- 判定标准：本版若联网后仍重启 → 软件层面再无优化空间，基本锁定供电 brownout（改善方向：更粗短电源线、5V/2A 以上电源、电源入口加 470µF 以上电容），同时建议直接退回 V0.0.9 WakeNet 配置推进 V0.2.0 SD 卡功能。
+
+### 修改 / Changed（文件）
+- `scripts/build.py`
+- `.github/workflows/build-custom.yml`
+- `VERSION` / `CMakeLists.txt` / `CHANGELOG.md`
+
 ## [V0.1.0] - 2026-12-09
 
 大版本：恢复「你好小白」自定义唤醒词（MultiNet），并做针对性内存优化，缓解 V0.0.6/0.7 出现的联网重启问题。
