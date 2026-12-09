@@ -23,9 +23,10 @@ public:
         return instance;
     }
 
-    // Mount the card. `mosi`/`sclk` are the LCD bus pins (already initialized
-    // by the board); `miso`/`cs` are TF-slot specific. Safe to call repeatedly.
-    bool Mount(gpio_num_t miso, gpio_num_t mosi, gpio_num_t sclk, gpio_num_t cs);
+    // Mount the card over native SDMMC (1-bit mode). On GOOUUU ESP32-S3-CAM
+    // the slot is hardwired: clk=GPIO39, cmd=GPIO38, d0=GPIO40.
+    // Safe to call repeatedly.
+    bool Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0);
 
     bool IsMounted() const { return mounted_; }
 

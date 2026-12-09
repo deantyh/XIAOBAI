@@ -3,6 +3,34 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.1] - 2026-12-09
+
+小版本：SD 卡从「SPI 共享总线待定引脚」改为**板载卡座真实接线（SDMMC 1-bit）**，激活 GOOUUU ESP32-S3-CAM 上的 TF 卡。
+
+### 背景 / Context
+- 用户提供板子照片，确认板型为 **GOOJUU（果云）ESP32-S3-CAM V1.6**（ESP32-S3-WROOM-1 N16R8，OV5640 摄像头引脚与 ESP32S3_EYE 一致，与本板 config.h 完全吻合）。
+- 板载 TF 卡座为**硬连线 SDMMC 单线模式**：CLK=GPIO39、CMD=GPIO38、D0=GPIO40（多个独立来源交叉验证：GitHub GOOUUU_ESP32-S3-CAM 引脚图、CSDN 实测 v1.3、果云开发指南原理图）。
+- V0.2.0 预研的「SD SPI 与 LCD 共享总线（GPIO3/14）」方案作废：GPIO3 实际被充电检测占用，且卡座引脚根本不可选。
+
+### 引脚冲突解决（需用户移动 2 根杜邦线）
+- **扬声器 DOUT：GPIO39 → GPIO14**（板上唯一完全空闲引脚）。
+- **扬声器 BCLK：GPIO40 → GPIO48**（板载 WS2812 彩灯牺牲：音频启动后彩灯熄灭，纯装饰损失）。
+- **LCD 背光 BLK 留在 GPIO38 与 SD_CMD 共享**：SD 挂载成功后背光固定最亮（亮度调节失效）；挂载失败则亮度调节正常。构造顺序保证 SD 后挂载、独占引脚。
+- 电量/充电检测（GPIO3）、串口烧录（GPIO43/44）完整保留。
+
+### 修改 / Changed
+- `sd_photo_store`：SDSPI → **SDMMC 1-bit**（`SDMMC_HOST_DEFAULT()` 20MHz + `SDMMC_SLOT_FLAG_INTERNAL_PULLUP`），挂载失败日志注明卡需 FAT32。
+- `config.h`：SD 引脚宏 39/38/40；扬声器 DOUT=14、BCLK=48（注释说明改线原因）。
+- `main/CMakeLists.txt`：PRIV_REQUIRES 增加 `esp_driver_sdmmc`。
+- 板级 `InitializeSpi` MISO 恢复 `GPIO_NUM_NC`（不再与 SD 共享 SPI 总线）。
+- `VERSION` / `CMakeLists.txt` → 0.2.1。
+
+### 需实机验证 / Verification
+- 用户移动 2 根杜邦线（DOUT 39→14，BCLK 40→48）并烧录本版后：
+  - 语音「打开相册」应列出卡内照片（卡须 **FAT32** 格式，exFAT 无法挂载）；
+  - 拍照自动存卡、缩略图/全屏/翻页、语音翻页；
+  - 扬声器发声正常（新引脚）、彩灯熄灭属预期、背光固定最亮属预期。
+
 ## [V0.2.0] - 2026-12-09
 
 大版本：**SD 卡照片存储 + 屏幕相册 + 语音调取**（用户三阶段路线的第二阶段）。

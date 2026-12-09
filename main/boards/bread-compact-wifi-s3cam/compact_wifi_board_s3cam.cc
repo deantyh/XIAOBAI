@@ -87,7 +87,7 @@ private:
     void InitializeSpi() {
         spi_bus_config_t buscfg = {};
         buscfg.mosi_io_num = DISPLAY_MOSI_PIN;
-        buscfg.miso_io_num = SD_CARD_MISO_PIN;
+        buscfg.miso_io_num = GPIO_NUM_NC;
         buscfg.sclk_io_num = DISPLAY_CLK_PIN;
         buscfg.quadwp_io_num = GPIO_NUM_NC;
         buscfg.quadhd_io_num = GPIO_NUM_NC;
@@ -269,9 +269,9 @@ public:
             GetBacklight()->RestoreBrightness();
         }
 #endif
-        // V0.2.0: SD card photo storage + on-screen album with voice control.
-        SdPhotoStore::GetInstance().Mount(SD_CARD_MISO_PIN, SD_CARD_MOSI_PIN,
-                                          SD_CARD_SCLK_PIN, SD_CARD_CS_PIN);
+        // V0.2.1: SD card photo storage (native SDMMC 1-bit, GOOUUU slot
+        // wiring 39/38/40) + on-screen album with voice control.
+        SdPhotoStore::GetInstance().Mount(SD_CARD_CLK_PIN, SD_CARD_CMD_PIN, SD_CARD_D0_PIN);
         PhotoAlbum::GetInstance().Init();
 
     }

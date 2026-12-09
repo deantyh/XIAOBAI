@@ -13,7 +13,7 @@
 #include <esp_timer.h>
 #include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
-#include <driver/sdspi_host.h>
+#include <driver/sdmmc_host.h>
 
 #define TAG "SdPhotoStore"
 
@@ -46,25 +46,28 @@ SdPhotoStore::~SdPhotoStore() {
     }
 }
 
-bool SdPhotoStore::Mount(gpio_num_t miso, gpio_num_t mosi, gpio_num_t sclk, gpio_num_t cs) {
+bool SdPhotoStore::Mount(gpio_num_t clk, gpio_num_t cmd, gpio_num_t d0) {
     MutexGuard guard(mutex_);
     if (mounted_) {
         return true;
     }
-    // TF slot pins unknown (GPIO_NUM_NC): skip silently, degrade gracefully.
-    if (miso == GPIO_NUM_NC || mosi == GPIO_NUM_NC || sclk == GPIO_NUM_NC || cs == GPIO_NUM_NC) {
-        ESP_LOGI(TAG, "SD card pins not configured (miso=%d mosi=%d sclk=%d cs=%d), skip mount",
-                 miso, mosi, sclk, cs);
+    // Slot pins unknown (GPIO_NUM_NC): skip silently, degrade gracefully.
+    if (clk == GPIO_NUM_NC || cmd == GPIO_NUM_NC || d0 == GPIO_NUM_NC) {
+        ESP_LOGI(TAG, "SD card pins not configured (clk=%d cmd=%d d0=%d), skip mount",
+                 clk, cmd, d0);
         return false;
     }
 
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = SPI3_HOST;  // shared with the LCD panel bus (per-device clocks)
-    host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz; conservative on shared bus
+    // Native SDMMC controller, 1-bit mode (GOOUUU ESP32-S3-CAM slot wiring).
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz
 
-    sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot_config.gpio_cs = cs;
-    slot_config.host_id = SPI3_HOST;
+    sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot_config.width = 1;
+    slot_config.clk = clk;
+    slot_config.cmd = cmd;
+    slot_config.d0 = d0;
+    slot_config.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
     esp_vfs_fat_mount_config_t mount_config = {};
     mount_config.format_if_mount_failed = false;
@@ -72,9 +75,9 @@ bool SdPhotoStore::Mount(gpio_num_t miso, gpio_num_t mosi, gpio_num_t sclk, gpio
     mount_config.allocation_unit_size = 0;
 
     sdmmc_card_t* card = nullptr;
-    esp_err_t err = esp_vfs_fat_sdspi_mount(kMountPoint, &host, &slot_config, &mount_config, &card);
+    esp_err_t err = esp_vfs_fat_sdmmc_mount(kMountPoint, &host, &slot_config, &mount_config, &card);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "SD card mount failed: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "SD card mount failed: %s (card must be FAT32)", esp_err_to_name(err));
         return false;
     }
 

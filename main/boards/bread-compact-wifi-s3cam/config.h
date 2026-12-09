@@ -14,8 +14,12 @@
 #define AUDIO_I2S_MIC_GPIO_WS   GPIO_NUM_1
 #define AUDIO_I2S_MIC_GPIO_SCK  GPIO_NUM_2
 #define AUDIO_I2S_MIC_GPIO_DIN  GPIO_NUM_42
-#define AUDIO_I2S_SPK_GPIO_DOUT GPIO_NUM_39
-#define AUDIO_I2S_SPK_GPIO_BCLK GPIO_NUM_40
+// V0.2.1: speaker moved off GPIO39/40 — the GOOUUU ESP32-S3-CAM onboard TF
+// slot is hardwired to GPIO38(CMD)/39(CLK)/40(D0). DOUT -> GPIO14 (free),
+// BCLK -> GPIO48 (onboard WS2812 LED sacrificed, it goes dark once audio
+// starts). LRCK stays on GPIO41.
+#define AUDIO_I2S_SPK_GPIO_DOUT GPIO_NUM_14
+#define AUDIO_I2S_SPK_GPIO_BCLK GPIO_NUM_48
 #define AUDIO_I2S_SPK_GPIO_LRCK GPIO_NUM_41
 
 #else
@@ -305,14 +309,18 @@
 // A MCP Test: Control a lamp
 #define LAMP_GPIO GPIO_NUM_14
 
-// SD card (V0.2.0). SCLK/MOSI are shared with the LCD SPI bus (SPI3_HOST,
-// per-device clock switching handled by the SPI master). MISO/CS come from
-// the onboard TF slot: fill them in once the actual board wiring is known.
-// GPIO_NUM_NC = not wired/unknown -> SD mount is skipped gracefully and the
-// album shows "未检测到SD卡".
-#define SD_CARD_MISO_PIN GPIO_NUM_NC  // TODO(V0.2.0): onboard TF slot DO pin
-#define SD_CARD_CS_PIN   GPIO_NUM_NC  // TODO(V0.2.0): onboard TF slot CS pin
-#define SD_CARD_MOSI_PIN DISPLAY_MOSI_PIN  // GPIO_NUM_20, shared with LCD
-#define SD_CARD_SCLK_PIN DISPLAY_CLK_PIN   // GPIO_NUM_19, shared with LCD
+// SD card (V0.2.1). The GOOUUU ESP32-S3-CAM onboard TF slot is hardwired in
+// SDMMC 1-bit mode: CLK=GPIO39, CMD=GPIO38, D0=GPIO40 (per board schematic
+// and multiple verified references). The card must be FAT32.
+//
+// Shared lines on this board:
+// - GPIO38 also drives the LCD backlight (BLK): once the SD card mounts, the
+//   backlight stays at full brightness (brightness control is lost while the
+//   card is mounted; if the mount fails, dimming keeps working).
+// - GPIO48 previously hosted the WS2812 status LED; the speaker BCLK moved
+//   there, so the LED goes dark once audio starts.
+#define SD_CARD_CLK_PIN GPIO_NUM_39
+#define SD_CARD_CMD_PIN GPIO_NUM_38
+#define SD_CARD_D0_PIN  GPIO_NUM_40
 
 #endif // _BOARD_CONFIG_H_
