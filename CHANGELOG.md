@@ -3,6 +3,25 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.0.8] - 2026-12-09
+
+诊断版本：唤醒词退回 V0.0.5 的 WakeNet 固定模型，用于验证 V0.0.6/0.7「联网后一直重启」是否由 MultiNet 自定义唤醒词大模型引起。本版相对 V0.0.7 **只改唤醒词一项**，表情与关闭自动 OTA 的设置均保留。
+
+### 背景 / Context
+- V0.0.5（正常）用 WakeNet `wn9_nihaoxiaozhi_tts`，固件 9.65 MB；V0.0.6 起换成 MultiNet `mn6_cn`，固件 13.23 MB（+3.58 MB，几乎全是 MultiNet 模型）。
+- MultiNet 引入独立处理任务（28 KB PSRAM 栈 + 内部 RAM 断言）、更大的模型常驻内存；该板内部堆预留仅 100 KB，联网时 TLS/协议 buffer 叠加，怀疑触发内存耗尽或欠压（brownout）重启。
+- 表情仅 248 KB 图片、开机即正常显示，嫌疑较低。
+
+### 修改 / Changed
+- **唤醒词回退**：云端构建 `--wake-word` 由 `custom` 改回 `nihaoxiaozhi`（S3 上解析为 `wn9_nihaoxiaozhi_tts` + `CONFIG_USE_AFE_WAKE_WORD=y`），唤醒词恢复为「你好小智」。
+- **保留项**：12 张小白表情、`CONFIG_DISABLE_OTA_UPGRADE`（关闭自动 OTA）不变。
+- 根 `CMakeLists.txt` `PROJECT_VER` → `0.0.8`；`VERSION` → `V0.0.8`。
+- 板级 README 更新唤醒词说明，标注 V0.0.8 为诊断状态。
+
+### 验证 / Verification
+- 预期：若本版联网后不再重启 → 确认 MultiNet 是根因，后续在保留「你好小白」前提下做内存/供电优化（如关闭 wake-word 上传、增大内部堆预留、外置供电）。
+- 若仍重启 → 排除唤醒词，转向表情资源或供电方向，需串口日志（brownout / OOM / 断言）定位。
+
 ## [V0.0.7] - 2026-12-09
 
 诊断版本：关闭固件自动 OTA 升级，用于验证 V0.0.6 实机「联网后一直重启」是否由 OTA 升级/ reboot 循环引起。唤醒词「你好小白」与 12 张小白表情全部保留。
