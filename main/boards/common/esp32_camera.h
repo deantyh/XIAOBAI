@@ -38,6 +38,9 @@ public:
 
     virtual void SetExplainUrl(const std::string& url, const std::string& token) override;
     virtual bool Capture() override;
+    // V0.2.0: encode the last captured frame to JPEG (quality 80) for local
+    // storage (SD card). Caller frees *jpeg_data with free().
+    bool EncodeCurrentFrameToJpeg(uint8_t** jpeg_data, size_t* jpeg_size);
     virtual bool SetHMirror(bool enabled) override;
     virtual bool SetVFlip(bool enabled) override;
     virtual bool SetSwapBytes(bool enabled) override;

@@ -14,6 +14,7 @@
 #include "jpg/image_to_jpeg.h"
 #include "lvgl_display.h"
 #include "mcp_server.h"
+#include "sd_photo_store.h"
 #include "system_info.h"
 
 #define TAG "Esp32Camera"
@@ -275,6 +276,75 @@ bool Esp32Camera::Capture() {
     ESP_LOGI(TAG, "Captured frame: %dx%d, len=%zu, format=%d", current_fb_->width,
              current_fb_->height, current_fb_->len, current_fb_->format);
 
+    // V0.2.0: auto-save every captured photo to the SD card (if mounted).
+    // Reuses the same white-balanced buffers that feed Explain(), so the
+    // stored photo matches what the screen preview and the AI both see.
+    {
+        auto& store = SdPhotoStore::GetInstance();
+        if (store.IsMounted()) {
+            uint8_t* photo_jpeg = nullptr;
+            size_t photo_jpeg_len = 0;
+            if (EncodeCurrentFrameToJpeg(&photo_jpeg, &photo_jpeg_len) && photo_jpeg != nullptr) {
+                store.SaveJpeg(photo_jpeg, photo_jpeg_len);
+                free(photo_jpeg);
+            }
+        }
+    }
+
+    return true;
+}
+
+bool Esp32Camera::EncodeCurrentFrameToJpeg(uint8_t** jpeg_data, size_t* jpeg_size) {
+    *jpeg_data = nullptr;
+    *jpeg_size = 0;
+    if (current_fb_ == nullptr) {
+        return false;
+    }
+
+    v4l2_pix_fmt_t enc_fmt;
+    switch (current_fb_->format) {
+        case PIXFORMAT_RGB565:
+            enc_fmt = V4L2_PIX_FMT_RGB565;
+            break;
+        case PIXFORMAT_YUV422:
+            enc_fmt = V4L2_PIX_FMT_YUYV;
+            break;
+        case PIXFORMAT_YUV420:
+            enc_fmt = V4L2_PIX_FMT_YUV420;
+            break;
+        case PIXFORMAT_GRAYSCALE:
+            enc_fmt = V4L2_PIX_FMT_GREY;
+            break;
+        case PIXFORMAT_JPEG:
+            enc_fmt = V4L2_PIX_FMT_JPEG;
+            break;
+        case PIXFORMAT_RGB888:
+            enc_fmt = V4L2_PIX_FMT_RGB24;
+            break;
+        default:
+            ESP_LOGE(TAG, "Unsupported pixel format: %d", current_fb_->format);
+            return false;
+    }
+
+    // Prefer the white-balanced buffers (same choice as Explain()).
+    uint8_t* jpeg_src_buf = current_fb_->buf;
+    size_t jpeg_src_len = current_fb_->len;
+    if (current_fb_->format == PIXFORMAT_RGB565 && encode_buf_ != nullptr) {
+        jpeg_src_buf = encode_buf_;
+        jpeg_src_len = encode_buf_size_;
+    } else if (current_fb_->format == PIXFORMAT_YUV422 && yuv_corrected_buf_ != nullptr) {
+        jpeg_src_buf = yuv_corrected_buf_;
+        jpeg_src_len = current_fb_->width * current_fb_->height * 2;
+    }
+
+    bool ok = image_to_jpeg(jpeg_src_buf, jpeg_src_len, current_fb_->width, current_fb_->height,
+                            enc_fmt, 80, jpeg_data, jpeg_size);
+    if (!ok || *jpeg_data == nullptr || *jpeg_size == 0) {
+        free(*jpeg_data);
+        *jpeg_data = nullptr;
+        *jpeg_size = 0;
+        return false;
+    }
     return true;
 }
 

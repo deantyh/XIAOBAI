@@ -3,6 +3,40 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.0] - 2026-12-09
+
+大版本：**SD 卡照片存储 + 屏幕相册 + 语音调取**（用户三阶段路线的第二阶段）。
+
+### 新增 / Added
+- **SD 卡照片存储**（`main/boards/common/sd_photo_store.{h,cc}`）：
+  - SDSPI 方式挂载 FATFS 到 `/sdcard`，**与 LCD 共享 SPI3 总线**（ESP-IDF SPI master 每设备独立时钟：屏 40MHz / SD 20MHz 自动切换）；
+  - 每次拍照自动存卡：`Esp32Camera::Capture()` 成功后用与预览/AI 上传同一份白平衡数据编码 JPEG（质量 80），写入 `/sdcard/DCIM/IMG_YYYYMMDD_HHMMSS.jpg`（重名自动加 `_1/_2` 后缀；时钟未同步时用 tick 命名）；
+  - 引脚未知/未接线/挂载失败时**优雅降级**：拍照照常、不存卡，相册显示「未检测到SD卡」。
+- **屏幕相册（完整版）**（`main/boards/common/photo_album.{h,cc}`）：
+  - 缩略图网格 3×3（每张从 JPEG 解码并降采样到 72×54 RGB565），底部翻页按钮；
+  - 点缩略图进入全屏（240×320 自适应 CONTAIN 显示），「上一张/下一张/关闭」，顶部显示「第N张/共M张」；
+  - 点右上角 X 整体退出；解码在显示锁外进行，UI 不冻结；退出相册释放全部解码内存。
+- **语音调取（MCP 工具）**：`self.album.open / show_latest / next / prev / close`——"打开相册""看最新照片""下一张/上一页""关闭相册"即可语音操控。
+- 相机新增 `EncodeCurrentFrameToJpeg()` 公共方法（与 `Explain()` 共用同一套编码选择逻辑）。
+
+### 技术要点 / Notes
+- 缩略图/全屏解码用 `esp_new_jpeg`（工程已有依赖），参考 sensecap-watcher 的解码流程；
+- FATFS 长文件名支持：`-dl` 变体新增 `CONFIG_FATFS_LFN_HEAP=y` + `CONFIG_FATFS_MAX_LFN=255`；
+- **TF 卡座引脚待定**：整板成品板载卡座实际接线需用户提供板子型号/丝印/照片后确认（GPIO3 已被充电检测占用，不能按共享总线预研方案用 GPIO3）。当前 `config.h` 中 `SD_CARD_MISO_PIN`/`SD_CARD_CS_PIN` 为 `GPIO_NUM_NC`，固件可正常构建运行，只是不挂载 SD；确认引脚后填入宏即可激活。
+- 已知引脚现状：GPIO3 = 充电检测输入（PowerManager）；GPIO14 = LAMP 宏（本板未实例化，实际空闲备用）；屏 CLK/MOSI = GPIO19/20（SD 共享）。
+
+### 修改 / Changed（文件）
+- `main/boards/common/sd_photo_store.{h,cc}`（新增）
+- `main/boards/common/photo_album.{h,cc}`（新增）
+- `main/boards/common/esp32_camera.{h,cc}`（存卡钩子 + 编码方法）
+- `main/boards/bread-compact-wifi-s3cam/config.h`（SD 引脚宏）+ `compact_wifi_board_s3cam.cc`（挂载+相册初始化+SPI 总线 MISO）+ `config.json`（FATFS LFN）
+- `main/CMakeLists.txt`（新增源文件）
+- `VERSION` / `CMakeLists.txt` / `CHANGELOG.md`
+
+### 需实机验证 / Verification
+- 无卡状态：拍照正常、语音"打开相册"显示「未检测到SD卡」、不崩溃。
+- 插卡状态（引脚确认后）：拍照自动存卡、相册缩略图/翻页/全屏正常、语音翻页正常。
+
 ## [V0.1.1] - 2026-12-09
 
 小版本：「你好小白」最后一次软件手段——把 MultiNet 中文模型从 `mn6_cn` 换成更小的 `mn5q8_cn`。

@@ -9,6 +9,8 @@
 #include "lamp_controller.h"
 #include "led/single_led.h"
 #include "esp32_camera.h"
+#include "photo_album.h"
+#include "sd_photo_store.h"
 
 #if CONFIG_BREAD_COMPACT_WIFI_CAM_POWER_MANAGEMENT
 #include "power_manager.h"
@@ -85,7 +87,7 @@ private:
     void InitializeSpi() {
         spi_bus_config_t buscfg = {};
         buscfg.mosi_io_num = DISPLAY_MOSI_PIN;
-        buscfg.miso_io_num = GPIO_NUM_NC;
+        buscfg.miso_io_num = SD_CARD_MISO_PIN;
         buscfg.sclk_io_num = DISPLAY_CLK_PIN;
         buscfg.quadwp_io_num = GPIO_NUM_NC;
         buscfg.quadhd_io_num = GPIO_NUM_NC;
@@ -267,6 +269,10 @@ public:
             GetBacklight()->RestoreBrightness();
         }
 #endif
+        // V0.2.0: SD card photo storage + on-screen album with voice control.
+        SdPhotoStore::GetInstance().Mount(SD_CARD_MISO_PIN, SD_CARD_MOSI_PIN,
+                                          SD_CARD_SCLK_PIN, SD_CARD_CS_PIN);
+        PhotoAlbum::GetInstance().Init();
 
     }
 

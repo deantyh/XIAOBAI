@@ -305,4 +305,14 @@
 // A MCP Test: Control a lamp
 #define LAMP_GPIO GPIO_NUM_14
 
+// SD card (V0.2.0). SCLK/MOSI are shared with the LCD SPI bus (SPI3_HOST,
+// per-device clock switching handled by the SPI master). MISO/CS come from
+// the onboard TF slot: fill them in once the actual board wiring is known.
+// GPIO_NUM_NC = not wired/unknown -> SD mount is skipped gracefully and the
+// album shows "未检测到SD卡".
+#define SD_CARD_MISO_PIN GPIO_NUM_NC  // TODO(V0.2.0): onboard TF slot DO pin
+#define SD_CARD_CS_PIN   GPIO_NUM_NC  // TODO(V0.2.0): onboard TF slot CS pin
+#define SD_CARD_MOSI_PIN DISPLAY_MOSI_PIN  // GPIO_NUM_20, shared with LCD
+#define SD_CARD_SCLK_PIN DISPLAY_CLK_PIN   // GPIO_NUM_19, shared with LCD
+
 #endif // _BOARD_CONFIG_H_
