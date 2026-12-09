@@ -876,6 +876,13 @@ def get_emoji_collection_path(default_emoji_collection, noto_fonts_path, project
             print("Warning: project_root not provided, cannot locate otto-gif collection")
             return None
     
+    # Project-local emoji collections (e.g. xiaobai-emoji under main/assets/).
+    # Checked first so a custom mascot pack can override a same-named builtin one.
+    if project_root:
+        project_emoji_path = os.path.join(project_root, 'main', 'assets', default_emoji_collection)
+        if os.path.exists(project_emoji_path):
+            return project_emoji_path
+
     # Try PNG emoji collections first.
     emoji_path = os.path.join(noto_fonts_path, 'png', default_emoji_collection)
     if os.path.exists(emoji_path):

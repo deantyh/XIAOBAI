@@ -3,6 +3,35 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.0.6] - 2026-12-09
+
+唤醒词从「你好小智」改为「你好小白」，并为小白换上专属表情图片集，覆盖完整交互状态机。
+
+### 新增 / Added
+- **自定义唤醒词「你好小白」**：唤醒词实现从 WakeNet 固定模型切换为 Multinet 自定义命令词（esp-sr `mn6_cn`），离线识别拼音 `ni hao xiao bai`，显示/问候文本为「你好小白」。阈值沿用 `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20`（越小越灵敏，range 1–99，可在 menuconfig 调整）。
+- **构建参数 `--wake-word custom`**：`scripts/build.py` 新增 `custom` 特殊值，自动设置 `CONFIG_USE_CUSTOM_WAKE_WORD=y` 与 `CONFIG_SR_MN_CN_MULTINET6_QUANT=y`，并限定仅在 ESP32-S3/P4/S31 + PSRAM 目标可用；云端构建工作流改用它。
+- **小白专属表情图片集**：新增 `main/assets/xiaobai-emoji/`，含 12 张深蓝圆形徽章风格的白色机器人表情 PNG（128×128，合计约 248KB）：`neutral`、`happy`、`listening`、`thinking`、`surprised`、`sleepy`、`speaking`、`warning`、`excited`、`sad`、`angry`、`love`。图片按 emotion 名命名，直接由 `index.json` 的 `emoji_collection` 加载。
+- **项目内表情资源路径**：`scripts/build_default_assets.py` 的 `get_emoji_collection_path()` 优先查找 `main/assets/<collection>`；`main/CMakeLists.txt` 的表情依赖 glob 同步覆盖该目录。
+
+### 修改 / Changed
+- **表情状态机**：`main/application.cc` 在唤醒瞬间显示 `surprised`（经 `Schedule()` 切回主线程），连接状态显示 `thinking`，聆听状态显示 `listening`；说话状态不覆盖表情，让服务器下发的 `happy`/`sad` 等生效；图片缺失时由字体图标兜底。
+- **消除开机双报错**：开机表情由 `robot_2` 改为 `neutral`，不再因该板表情包未声明 `robot_2` 而打印两条错误日志。
+
+### 验证 / Verification
+- 本地已验证：Python 语法、`custom` 唤醒词配置映射（S3 通过、ESP32 正确拒绝）、表情资源路径解析、12 张图片齐全、表情包体积 284KB（远小于 8MB assets 分区）。
+- 需实机验证：喊「你好小白」能稳定唤醒、屏幕表情随状态切换、电流/内存无异常。
+- 固件产物由 GitHub Actions `build-custom` 云端构建后放入 `releases/`。
+
+### 修改 / Changed（文件）
+- `main/Kconfig.projbuild`
+- `main/CMakeLists.txt`
+- `main/application.cc`
+- `main/assets/xiaobai-emoji/*.png`（新增 12 张）
+- `scripts/build.py`
+- `scripts/build_default_assets.py`
+- `.github/workflows/build-custom.yml`
+- `VERSION`
+
 ## [V0.0.5] - 2026-11-27
 
 修复 V0.0.4 固定白平衡校正无效的问题。V0.0.4 发布后实拍反馈"与上一版差不多"；在相同条件下重新拍白纸与人物，白纸仍呈青蓝（RGB 约 15/130/254，红通道几乎为零），人物整体深蓝。用 BT.601 反推原始 YUYV 约为 U≈200 / V≈69（中性应为 128/128），说明 V0.0.4 的 −36/+41 固定偏移仅为实际所需的一半左右——其数值来自"手机拍屏幕照片"的二次推算，中间叠加了屏幕色偏和手机 ISP，不可靠。

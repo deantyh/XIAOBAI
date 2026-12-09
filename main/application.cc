@@ -85,6 +85,11 @@ void Application::Initialize() {
         xEventGroupSetBits(event_group_, MAIN_EVENT_SEND_AUDIO);
     };
     callbacks.on_wake_word_detected = [this](const std::string& wake_word) {
+        // V0.0.6: show the "surprised" face the moment "你好小白" is recognized.
+        // This callback runs on the audio task; marshal the display update to the
+        // main task. The listening state will set "listening" right afterwards.
+        auto display = Board::GetInstance().GetDisplay();
+        Schedule([display]() { display->SetEmotion("surprised"); });
         xEventGroupSetBits(event_group_, MAIN_EVENT_WAKE_WORD_DETECTED);
     };
     callbacks.on_vad_change = [this](bool speaking) {
@@ -468,14 +473,10 @@ void Application::CheckAssetsVersion() {
     // Apply assets
     assets.Apply();
     display->SetChatMessage("system", "");
-    // "robot_2" is declared only by a board shipping its own pack: esp-vocat maps it to
-    // neutral.eaf, and the rgb-matrix display special-cases the string. None of the shared
-    // esp_emote_assets packs (320_240, 360_360, 1024_600) declares it, so on every board that
-    // uses one this call fails, logs two errors and leaves whatever face was already up.
-    // Fall back to an emotion all three packs do declare.
-    if (!display->SetEmotion("robot_2")) {
-        display->SetEmotion("neutral");
-    }
+    // V0.0.6: the custom "xiaobai-emoji" pack declares "neutral" directly.
+    // The old "robot_2" attempt failed on this board and produced two error logs
+    // before falling back; start from the neutral face the pack actually has.
+    display->SetEmotion("neutral");
 }
 
 void Application::CheckNewVersion() {
@@ -1059,12 +1060,12 @@ void Application::HandleStateChangedEvent() {
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);
-            display->SetEmotion("neutral");
+            display->SetEmotion("thinking");
             display->SetChatMessage("system", "");
             break;
         case kDeviceStateListening:
             display->SetStatus(Lang::Strings::LISTENING);
-            display->SetEmotion("neutral");
+            display->SetEmotion("listening");
 
             // Make sure the audio processor is running
             if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {

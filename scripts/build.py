@@ -295,7 +295,7 @@ def _print_wake_word_list(wake_words: list[dict[str, object]]) -> None:
             f"{str(item['model']):<{model_width}}  "
             f"{str(item['phrase']):<{phrase_width}}  {targets}"
         )
-    print("\nSpecial values: nihaoxiaozhi, hiesp, disabled")
+    print("\nSpecial values: nihaoxiaozhi, hiesp, custom, disabled")
 
 
 def _board_supports_wake_word(
@@ -355,10 +355,27 @@ def _wake_word_sdkconfig_options(
 
     if target not in _ESP_WAKE_WORD_TARGETS | _AFE_WAKE_WORD_TARGETS:
         raise ValueError(f"Wake-word selection is not supported for target {target}")
+
+    if normalized == "custom":
+        # Multinet-based custom wake word. The phrase and display text come from
+        # Kconfig (CUSTOM_WAKE_WORD / CUSTOM_WAKE_WORD_DISPLAY) so they can be
+        # changed without touching the build script.
+        if target not in _AFE_WAKE_WORD_TARGETS:
+            raise ValueError(
+                "Custom multinet wake word requires ESP32-S3, ESP32-P4, or ESP32-S31 with PSRAM"
+            )
+        options.extend((
+            "CONFIG_USE_CUSTOM_WAKE_WORD=y",
+            "CONFIG_SR_MN_CN_MULTINET6_QUANT=y",
+        ))
+        return normalized, options, [
+            "CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_CN_MULTINET6_QUANT"
+        ]
+
     if not _WAKE_WORD_MODEL_PATTERN.fullmatch(normalized):
         raise ValueError(
             f"Invalid wake word {wake_word!r}. Use 'disabled', "
-            "'nihaoxiaozhi', 'hiesp', or an ESP-SR model name such as "
+            "'nihaoxiaozhi', 'hiesp', 'custom', or an ESP-SR model name such as "
             "'wn9_jarvis_tts'."
         )
     if target in _LITE_WAKE_WORD_TARGETS and not normalized.startswith("wn9s_"):
@@ -1791,8 +1808,10 @@ def main(argv: Optional[list[str]] = None) -> None:
         metavar="MODEL",
         help=(
             "Wake-word model (for example wn9_jarvis_tts), "
-            "'nihaoxiaozhi', 'hiesp', or 'disabled'. Defaults to nihaoxiaozhi "
-            "for zh-CN/zh-TW and hiesp otherwise; disabled on unsupported boards"
+            "'nihaoxiaozhi', 'hiesp', 'custom', or 'disabled'. 'custom' uses the "
+            "Multinet model with the pinyin wake word set in Kconfig (default "
+            "'ni hao xiao bai' / 你好小白). Defaults to nihaoxiaozhi for zh-CN/zh-TW "
+            "and hiesp otherwise; disabled on unsupported boards"
         ),
     )
     parser.add_argument(

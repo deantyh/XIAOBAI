@@ -29,3 +29,29 @@ Xiaozhi Assistant -> Board Type ->面包板新版接线（WiFi）+ LCD + Camera
 ```bash
 idf.py build flash
 ```
+
+# 唤醒词与表情（V0.0.6 起）
+
+**唤醒词**：`你好小白`。采用 Multinet 自定义命令词（拼音 `ni hao xiao bai`），离线识别。
+
+如需调整灵敏度，在 menuconfig 中修改：
+
+```bash
+Xiaozhi Assistant -> Wake Word -> Custom Wake Word Threshold (%)
+```
+
+数值越小越灵敏（1–99，默认 20）；过于灵敏导致误唤醒时调小数值。
+
+**表情**：小白专属图片集位于 `main/assets/xiaobai-emoji/`，按 emotion 名命名，随固件资源分区打包。交互状态映射：
+
+| 状态 | 表情 |
+|---|---|
+| 待机 / 退出休眠 | `neutral` |
+| 唤醒瞬间 | `surprised` |
+| 连接中 | `thinking` |
+| 聆听中 | `listening` |
+| 休眠 | `sleepy` |
+| 网络/电量告警 | `warning` |
+| 说话中 | 保留服务器下发的表情（如 `happy` / `sad`） |
+
+服务器下发的表情若图片包中没有对应项，会自动回落到字体图标显示。
