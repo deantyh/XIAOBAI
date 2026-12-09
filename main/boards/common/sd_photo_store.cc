@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
 
@@ -65,7 +66,7 @@ bool SdPhotoStore::Mount(gpio_num_t miso, gpio_num_t mosi, gpio_num_t sclk, gpio
     slot_config.gpio_cs = cs;
     slot_config.host_id = SPI3_HOST;
 
-    esp_vfs_fat_sdspi_mount_config_t mount_config = {};
+    esp_vfs_fat_mount_config_t mount_config = {};
     mount_config.format_if_mount_failed = false;
     mount_config.max_files = 4;
     mount_config.allocation_unit_size = 0;
