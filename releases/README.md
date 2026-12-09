@@ -2,7 +2,17 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.0.5（当前推荐版本）
+## V0.0.6（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：唤醒词改为「你好小白」（Multinet 自定义命令词，离线识别）；新增小白专属 12 张交互表情，覆盖待机/唤醒/聆听/思考/开心/困倦/告警等状态；消除开机表情双报错。
+- 固件文件：
+  - `V0.0.6_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（13,234,732 字节，MD5 `0c3612d2c949e3f140b970ecde51d6ad`）
+  - `V0.0.6_bread-compact-wifi-s3cam-240x320-dl.zip`（5,461,848 字节，MD5 `335ccd48d9676f847f28454a763f08cb`；内含 merged-binary.bin）
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.0.6>
+- 云端构建：Actions run `48223042699`（commit `3de9cb0`），success。注：该次构建因 `PROJECT_VER` 未同步，包内固件命名为 `v2.6.0`，内容即本版；已修正 `PROJECT_VER=0.0.6` 并重新构建以规范命名。
+
+## V0.0.5（旧版）
 
 - 发布日期：2026-11-27
 - 主要变更：修复 V0.0.4 固定白平衡校正幅度不足的问题。改用灰度世界自动白平衡，每帧采样统计 U/V 均值并自动拉回中性 128（限幅 ±80），不依赖手工标定常量；串口日志打印原始 U/V 与校正量。
