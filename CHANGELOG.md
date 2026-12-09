@@ -5,26 +5,40 @@
 
 ## [V0.2.4] - 2026-12-09
 
-小版本：修复「SD 挂载成功、相册列出 N 张，但**缩略图黑/空不显示**」。V0.2.3 实机（用户拔掉 BLK 线后）SD 挂载成功、相册显示「共4张 1/1页」、按钮正常——SD/列表/UI 链路全通，只剩 JPEG 解码→显示这一段失败。
+小版本：四项实机反馈一次解决——①相册缩略图黑/空；②导出照片分辨率太小；③SD 写卡慢（400kHz）；④「你好小白」唤醒迟钝（V0.1.1 换小模型后）。
 
-### 根因与对策
-1. **esp_new_jpeg SIMD 对齐要求**：esp_new_jpeg 在 ESP32-S3 上走 SIMD 解码，**输入/输出缓冲必须 16 字节对齐**，普通 `heap_caps_malloc` 不保证（头信息结构已对齐，本版补齐另两处）：
-   - 解码输出缓冲（RGB565）：`heap_caps_malloc` → `heap_caps_aligned_alloc(16, ...)`（photo_album.cc，V0.2.4 中途已改）
-   - 解码输入缓冲（JPEG 文件，`ReadPhoto`）：同样改 16 字节对齐（sd_photo_store.cc）。`heap_caps_free` 与对齐分配兼容，调用方无需改。
-2. **全黑检测兜底**：解码成功后抽样像素，若全部为 0（纯黑）判为失败——SIMD 对齐问题留下的脏数据不再以「黑图」形式出现，而是走失败路径（格子隐藏 + 计数）。
-3. **失败计数上屏**：状态栏在缩略图读取/解码/缩放任一失败时显示「相册 共N张 解码失败M」（本页 9 张范围），无串口也能判断故障层级。
+### 1. 缩略图黑/空修复
+V0.2.3 实机（拔掉 BLK 线后）SD 挂载成功、相册列出 4 张、按钮正常——只剩 JPEG 解码→显示失败。根因与对策：
+1. **esp_new_jpeg SIMD 对齐要求**：esp_new_jpeg 在 ESP32-S3 上走 SIMD，输入/输出缓冲必须 **16 字节对齐**，普通 `heap_caps_malloc` 不保证。补齐两处：
+   - 解码输出缓冲（RGB565）与输入缓冲（JPEG 文件 `ReadPhoto`）：`heap_caps_aligned_alloc(16, ...)`。
+2. **全黑检测兜底**：解码成功后抽样像素全 0 判为失败，不再显示黑图。
+3. **失败计数上屏**：缩略图读取/解码失败时状态栏显示「相册 共N张 解码失败M」，无串口可判断故障层级。
+
+### 2. 照片按最大分辨率存储（OV5640 QSXGA）
+- **原路径照片只有 320×240**：旧逻辑用预览帧（QVGA YUV422）经 image_to_jpeg 再编码。用户导出照片后分辨率过小。
+- **新路径 `CaptureHighResJpeg()`**：拍照存卡时临时把摄像头重初始化为 **JPEG 模式 + QSXGA（2592×1944，5MP）**，丢 4 帧等曝光/白平衡收敛后取 JPEG 帧，直接存卡（sensor 硬件 AWB 直出，无需软件编码）；随后恢复预览管线（QVGA YUV422 + 方向设置）并重抓预览帧。JPEG 缓冲 16 字节对齐（缩略图 SIMD 解码）。
+- 取舍：拍照耗时约增加 2–3 秒（两次摄像头重初始化 + 丢帧），存卡照片与预览分辨率不再相同属预期。
+
+### 3. SD 写卡提速（20MHz 优先 + 400kHz 自动降级）
+- V0.2.3 的 400kHz 是 BLK 干扰存在时的保守值；**BLK 已拔线，干扰源已移除**。本版挂载先试 20MHz（`SDMMC_FREQ_DEFAULT`），失败自动降级 400kHz 重试（旧行为保留兜底）。
+- 效益：QSXGA 照片约 300–600KB，20MHz 下写卡 <1s；若仍停留在 400kHz 档写一张需 6–12s——若实机拍照存卡明显偏慢，语音会报挂载信息可确认落在哪一档。
+
+### 4. 唤醒灵敏度补偿（阈值 20 → 10）
+- V0.1.1 把 MultiNet 模型 mn6_cn 换成 mn5q8_cn（省 1.48MB flash 解决联网重启），实机反馈唤醒变迟钝——与当时 CHANGELOG 预判的「准确率略降」吻合。
+- 本版 `-dl` 变体注入 `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=10`（默认 20，越小越灵敏），无内存代价。**取舍**：误唤醒概率会上升，若出现频繁误唤醒可回调至 15；若调阈值后仍不理想，下一步评估回退 mn6_cn（需重验联网重启问题）。
 
 ### 修改 / Changed
-- `main/boards/common/photo_album.cc`：输出缓冲 16 字节对齐；新增 `DecodedImageLooksBlack` 全黑检测；`LoadGridThumbs` 统计失败数；状态栏显示「解码失败N」。
-- `main/boards/common/sd_photo_store.cc`：`ReadPhoto` 读入缓冲改 `heap_caps_aligned_alloc(16, ...)`。
-- `main/boards/common/photo_album.h`：新增 `decode_failed_` 成员。
+- `main/boards/common/photo_album.{h,cc}`：解码缓冲 16 字节对齐、全黑检测、失败计数与状态栏显示。
+- `main/boards/common/sd_photo_store.cc`：`ReadPhoto` 对齐分配；挂载 20MHz 优先 + 400kHz 降级。
+- `main/boards/common/esp32_camera.{h,cc}`：保存初始 config；新增 `CaptureHighResJpeg()`（QSXGA JPEG 直拍）；`Capture()` 存卡钩子改走高分辨率路径；sensor 方向设置抽为 `ApplySensorOrientation()` 供重初始化复用。
+- `main/boards/bread-compact-wifi-s3cam/config.json`：`-dl` 变体注入 `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=10`。
 - `VERSION` / `CMakeLists.txt` → 0.2.4
 
 ### 需实机验证 / Verification
-- 烧录后喊「打开相册」：
-  - 缩略图显示 → 对齐修复生效；
-  - 仍黑但状态栏出现「解码失败N」→ 对齐未解决，重点怀疑**照片本身**：若 4 张是从电脑拷贝的可能是**渐进式 JPEG**（esp_new_jpeg 只支持 baseline）——换用小白自拍照或换卡测试；
-  - 状态栏无失败计数但格子空 → SD 读取层问题（不太可能，列表已通）。
+1. 「打开相册」：缩略图应显示（QSXGA 直拍 JPEG 为 baseline，解码兼容）；若状态栏出现「解码失败N」→ 用换卡/换照片排查。
+2. 「拍一张照」：导出照片应为 2592×1944；拍照到存卡完成约 3–5 秒属预期（重初始化+丢帧+写卡）。
+3. 喊「你好小白」：应明显更易唤醒；留意是否出现误唤醒。
+4. SD 日志/行为：挂载落在 20MHz 档（写卡快）；若 20MHz 失败自动回 400kHz，功能不丢但写卡慢。
 
 ## [V0.2.3] - 2026-12-09
 

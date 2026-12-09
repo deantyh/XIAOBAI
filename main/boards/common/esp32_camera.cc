@@ -124,25 +124,31 @@ static constexpr bool kConfiguredVFlip = false;
 #endif
 
 Esp32Camera::Esp32Camera(const camera_config_t& config) {
+    config_ = config;  // V0.2.4: kept for CaptureHighResJpeg re-init
     esp_err_t err = esp_camera_init(&config);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_camera_init failed with error 0x%x", err);
         return;
     }
 
-    sensor_t* s = esp_camera_sensor_get();
-    if (s) {
-        if (s->id.PID == GC0308_PID) {
-            s->set_hmirror(s, 0);  // Control camera mirror: 1 for mirror, 0 for normal
-        }
-#if CONFIG_XIAOZHI_CAMERA_MIRROR_CONFIGURED
-        s->set_hmirror(s, kConfiguredHMirror ? 1 : 0);
-        s->set_vflip(s, kConfiguredVFlip ? 1 : 0);
-#endif
-        ESP_LOGI(TAG, "Camera initialized: format=%d", config.pixel_format);
-    }
+    ApplySensorOrientation();
+    ESP_LOGI(TAG, "Camera initialized: format=%d", config.pixel_format);
 
     streaming_on_ = true;
+}
+
+void Esp32Camera::ApplySensorOrientation() {
+    sensor_t* s = esp_camera_sensor_get();
+    if (!s) {
+        return;
+    }
+    if (s->id.PID == GC0308_PID) {
+        s->set_hmirror(s, 0);  // Control camera mirror: 1 for mirror, 0 for normal
+    }
+#if CONFIG_XIAOZHI_CAMERA_MIRROR_CONFIGURED
+    s->set_hmirror(s, kConfiguredHMirror ? 1 : 0);
+    s->set_vflip(s, kConfiguredVFlip ? 1 : 0);
+#endif
 }
 
 Esp32Camera::~Esp32Camera() {
@@ -276,22 +282,95 @@ bool Esp32Camera::Capture() {
     ESP_LOGI(TAG, "Captured frame: %dx%d, len=%zu, format=%d", current_fb_->width,
              current_fb_->height, current_fb_->len, current_fb_->format);
 
-    // V0.2.0: auto-save every captured photo to the SD card (if mounted).
-    // Reuses the same white-balanced buffers that feed Explain(), so the
-    // stored photo matches what the screen preview and the AI both see.
+    // V0.2.4: save the photo at the sensor's maximum resolution. The old path
+    // re-encoded the 320x240 preview frame (tiny photos); now we briefly
+    // re-init the camera in JPEG mode at OV5640 QSXGA (2592x1944) and save the
+    // sensor's own JPEG. The preview pipeline is restored inside.
     {
         auto& store = SdPhotoStore::GetInstance();
         if (store.IsMounted()) {
             uint8_t* photo_jpeg = nullptr;
             size_t photo_jpeg_len = 0;
-            if (EncodeCurrentFrameToJpeg(&photo_jpeg, &photo_jpeg_len) && photo_jpeg != nullptr) {
+            if (CaptureHighResJpeg(&photo_jpeg, &photo_jpeg_len) && photo_jpeg != nullptr) {
                 store.SaveJpeg(photo_jpeg, photo_jpeg_len);
-                free(photo_jpeg);
+                heap_caps_free(photo_jpeg);
             }
         }
     }
 
     return true;
+}
+
+bool Esp32Camera::CaptureHighResJpeg(uint8_t** jpeg_data, size_t* jpeg_size) {
+    *jpeg_data = nullptr;
+    *jpeg_size = 0;
+    if (!streaming_on_) {
+        return false;
+    }
+    if (encoder_thread_.joinable()) {
+        encoder_thread_.join();
+    }
+
+    // Release the preview frame; the display already holds its own copy.
+    if (current_fb_) {
+        esp_camera_fb_return(current_fb_);
+        current_fb_ = nullptr;
+    }
+
+    camera_config_t cfg = config_;
+    cfg.pixel_format = PIXFORMAT_JPEG;
+    cfg.frame_size = FRAMESIZE_QSXGA;  // OV5640 maximum: 2592x1944 (5MP)
+    cfg.jpeg_quality = 12;
+    cfg.fb_count = 1;
+    cfg.fb_location = CAMERA_FB_IN_PSRAM;
+    cfg.grab_mode = CAMERA_GRAB_LATEST;
+
+    bool ok = false;
+    esp_camera_deinit();
+    esp_err_t err = esp_camera_init(&cfg);
+    if (err == ESP_OK) {
+        // Discard a few frames so exposure/AWB settle at the new resolution.
+        for (int i = 0; i < 4; ++i) {
+            camera_fb_t* fb = esp_camera_fb_get();
+            if (fb) {
+                esp_camera_fb_return(fb);
+            }
+        }
+        camera_fb_t* fb = esp_camera_fb_get();
+        if (fb && fb->format == PIXFORMAT_JPEG && fb->len > 0) {
+            // 16-byte aligned: this JPEG goes straight into esp_new_jpeg when
+            // the album shows it as a thumbnail (SIMD requires alignment).
+            uint8_t* copy = (uint8_t*)heap_caps_aligned_alloc(
+                16, fb->len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (copy != nullptr) {
+                memcpy(copy, fb->buf, fb->len);
+                *jpeg_data = copy;
+                *jpeg_size = fb->len;
+                ok = true;
+            }
+        } else {
+            ESP_LOGE(TAG, "high-res capture failed (fb=%p len=%zu)", (void*)fb,
+                     fb ? fb->len : (size_t)0);
+        }
+        if (fb) {
+            esp_camera_fb_return(fb);
+        }
+        esp_camera_deinit();
+    } else {
+        ESP_LOGE(TAG, "high-res camera reinit failed: 0x%x", err);
+    }
+
+    // Restore the preview pipeline (preview config + orientation).
+    err = esp_camera_init(&config_);
+    if (err == ESP_OK) {
+        ApplySensorOrientation();
+        streaming_on_ = true;
+        current_fb_ = esp_camera_fb_get();
+    } else {
+        ESP_LOGE(TAG, "preview camera reinit failed: 0x%x — camera disabled", err);
+        streaming_on_ = false;
+    }
+    return ok;
 }
 
 bool Esp32Camera::EncodeCurrentFrameToJpeg(uint8_t** jpeg_data, size_t* jpeg_size) {

@@ -78,19 +78,13 @@ bool SdPhotoStore::RetryMount() {
 // Caller must hold mutex_.
 bool SdPhotoStore::TryMountLocked() {
     // Native SDMMC controller, 1-bit mode (GOOUUU ESP32-S3-CAM slot wiring).
-    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-    // V0.2.3: mount at 400 kHz probing speed. Identification still runs at
-    // 400 kHz internally, but the CSD/SCR reads after OCR happen at this
-    // rate; 20 MHz caused ESP_ERR_INVALID_RESPONSE on this board (internal
-    // pullups + signal integrity). Can be raised once bring-up is proven.
-    host.max_freq_khz = SDMMC_FREQ_PROBING;
-
-    sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
-    slot_config.width = 1;
-    slot_config.clk = saved_clk_;
-    slot_config.cmd = saved_cmd_;
-    slot_config.d0 = saved_d0_;
-    slot_config.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+    // V0.2.4: try 20 MHz first — the GPIO38 BLK-line interference that forced
+    // 400 kHz in V0.2.3 is gone (BLK unplugged). Falls back to 400 kHz
+    // automatically if the fast attempt fails, so old behavior is preserved.
+    static constexpr struct { uint32_t khz; const char* tag; } kSpeedAttempts[] = {
+        { SDMMC_FREQ_DEFAULT, "20MHz" },
+        { SDMMC_FREQ_PROBING, "400kHz" },
+    };
 
     esp_vfs_fat_mount_config_t mount_config = {};
     mount_config.format_if_mount_failed = false;
@@ -98,12 +92,33 @@ bool SdPhotoStore::TryMountLocked() {
     mount_config.allocation_unit_size = 0;
 
     sdmmc_card_t* card = nullptr;
-    esp_err_t err = esp_vfs_fat_sdmmc_mount(kMountPoint, &host, &slot_config, &mount_config, &card);
+    esp_err_t err = ESP_FAIL;
+    for (const auto& attempt : kSpeedAttempts) {
+        sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+        host.max_freq_khz = attempt.khz;
+
+        sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
+        slot_config.width = 1;
+        slot_config.clk = saved_clk_;
+        slot_config.cmd = saved_cmd_;
+        slot_config.d0 = saved_d0_;
+        slot_config.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+        card = nullptr;
+        err = esp_vfs_fat_sdmmc_mount(kMountPoint, &host, &slot_config, &mount_config, &card);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "SD card mounted at %s (%lluMB, %s)", kMountPoint,
+                     ((uint64_t)card->csd.capacity) / (1024 * 1024), attempt.tag);
+            break;
+        }
+        ESP_LOGW(TAG, "SD mount at %s failed: 0x%x %s", attempt.tag, (unsigned)err,
+                 esp_err_to_name(err));
+    }
     if (err != ESP_OK) {
         char buf[96];
         snprintf(buf, sizeof(buf), "0x%x %s（卡需FAT32）", (unsigned)err, esp_err_to_name(err));
         mount_error_ = buf;
-        ESP_LOGW(TAG, "SD card mount failed: %s", buf);
+        ESP_LOGW(TAG, "SD card mount failed at all speeds: %s", buf);
         return false;
     }
 
@@ -115,8 +130,6 @@ bool SdPhotoStore::TryMountLocked() {
 
     mounted_ = true;
     mount_error_.clear();
-    ESP_LOGI(TAG, "SD card mounted at %s (%lluMB)", kMountPoint,
-             ((uint64_t)card->csd.capacity) / (1024 * 1024));
     return true;
 }
 

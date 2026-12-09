@@ -32,6 +32,26 @@ constexpr int kGridLeftPad = 3;
 constexpr int kFsButtonH = 40;
 constexpr int kFsTopH = 28;
 
+// V0.2.4: sample the decoded RGB565 buffer; if every sampled pixel is black
+// (0x0000), the decode silently produced garbage (e.g. SIMD misalignment) —
+// treat it as a failure so the slot is hidden and counted instead of showing
+// an empty black thumbnail.
+bool DecodedImageLooksBlack(const uint8_t* rgb565, size_t rgb_len) {
+    const size_t total = rgb_len / 2;
+    if (total == 0) {
+        return true;
+    }
+    const size_t step = total < 4096 ? 1 : total / 4096;  // sample <=~4k pixels
+    for (size_t i = 0; i < total; i += step) {
+        uint16_t px;
+        memcpy(&px, rgb565 + i * 2, sizeof(px));
+        if (px != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t* out_len,
                         int* out_w, int* out_h) {
     *out = nullptr;
@@ -135,25 +155,6 @@ void FillImageDsc(lv_image_dsc_t* dsc, uint8_t* data, int w, int h) {
     dsc->header.stride = w * 2;
     dsc->data_size = (size_t)w * h * 2;
     dsc->data = data;
-}
-// V0.2.4: sample the decoded RGB565 buffer; if every sampled pixel is black
-// (0x0000), the decode silently produced garbage (e.g. SIMD misalignment) —
-// treat it as a failure so the slot is hidden and counted instead of showing
-// an empty black thumbnail.
-bool DecodedImageLooksBlack(const uint8_t* rgb565, size_t rgb_len) {
-    const size_t total = rgb_len / 2;
-    if (total == 0) {
-        return true;
-    }
-    const size_t step = total < 4096 ? 1 : total / 4096;  // sample <=~4k pixels
-    for (size_t i = 0; i < total; i += step) {
-        uint16_t px;
-        memcpy(&px, rgb565 + i * 2, sizeof(px));
-        if (px != 0) {
-            return false;
-        }
-    }
-    return true;
 }
 
 } // namespace
