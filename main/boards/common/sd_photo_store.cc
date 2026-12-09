@@ -12,7 +12,7 @@
 #include <esp_timer.h>
 #include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
-#include <driver/sdspi.h>
+#include <driver/sdspi_host.h>
 
 #define TAG "SdPhotoStore"
 

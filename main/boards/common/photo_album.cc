@@ -562,7 +562,7 @@ void PhotoAlbum::LoadGridThumbs() {
 
 void PhotoAlbum::GridThumbClickCb(lv_event_t* e) {
     auto* self = (PhotoAlbum*)lv_event_get_user_data(e);
-    lv_obj_t* img = lv_event_get_target(e);
+    lv_obj_t* img = (lv_obj_t*)lv_event_get_target(e);
     for (int i = 0; i < kPhotosPerPage; ++i) {
         if (img == self->thumb_imgs_[i]) {
             int idx = self->grid_page_ * kPhotosPerPage + i;
@@ -574,7 +574,7 @@ void PhotoAlbum::GridThumbClickCb(lv_event_t* e) {
 
 void PhotoAlbum::PageClickCb(lv_event_t* e) {
     auto* self = (PhotoAlbum*)lv_event_get_user_data(e);
-    lv_obj_t* btn = lv_event_get_target(e);
+    lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
     // Determine direction from the button label.
     const char* txt = lv_label_get_text((lv_obj_t*)lv_obj_get_child(btn, 0));
     if (txt && txt[0] == '<') {
@@ -586,7 +586,7 @@ void PhotoAlbum::PageClickCb(lv_event_t* e) {
 
 void PhotoAlbum::FsNavClickCb(lv_event_t* e) {
     auto* self = (PhotoAlbum*)lv_event_get_user_data(e);
-    lv_obj_t* btn = lv_event_get_target(e);
+    lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
     const char* txt = lv_label_get_text((lv_obj_t*)lv_obj_get_child(btn, 0));
     if (txt && txt[0] == '<') {
         self->Prev();
