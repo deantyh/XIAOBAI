@@ -2,7 +2,22 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.1.1（当前推荐版本）
+## V0.2.0（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：**SD 卡照片存储 + 屏幕相册 + 语音调取**（三阶段第二阶段）。拍照自动存卡（`/sdcard/DCIM/IMG_时间戳.jpg`，与 AI 上传同一份白平衡数据）；LVGL 相册完整版（3×3 缩略图网格 + 翻页 + 点选全屏 + 上一张/下一张/关闭）；MCP 语音工具 `self.album.open/show_latest/next/prev/close`。
+- 技术要点：SD 走 SDSPI 与 LCD 共享 SPI3 总线（屏 40MHz/SD 20MHz 按设备切换）；JPEG 解码用 esp_new_jpeg（已有依赖）；解码在显示锁外，UI 不冻结；FATFS 长文件名（`CONFIG_FATFS_LFN_HEAP=y`）。
+- **TF 卡座引脚待确认**：`SD_CARD_MISO_PIN`/`SD_CARD_CS_PIN` 当前为 `GPIO_NUM_NC` → 本版可直接烧录，相册显示「未检测到SD卡」，其余功能正常；确认板载卡座接线后填入两个宏重新构建即激活。GPIO3 被充电检测占用不可用。
+- 保留：V0.1.1 mn5q8「你好小白」唤醒词、V0.1.0 关上传优化、V0.0.9 反色修复、12 张小白表情、关闭自动 OTA。
+- 固件文件：
+  - `V0.2.0_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `3faccdef8a724d22eaa18e5556d6f865`）
+  - `V0.2.0_bread-compact-wifi-s3cam-240x320-dl.zip`（3,963,822 字节，MD5 `fb46326b12db1c8c6201cd004acd66e8`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.0`；含 SdPhotoStore/PhotoAlbum/self.album.*/jpeg 解码；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.0>
+- 云端构建：Actions run `48264579496`（commit `d1d566e`），success。共 4 次构建：3 轮编译错误修复（esp_driver_sdspi/sdmmc 组件依赖、IDF6 API：`driver/sdspi_host.h`、`esp_vfs_fat_mount_config_t`、`lv_event_get_target` 显式转型、ToolCallback lambda 签名、`lvgl_port_lock` 直接调用）。
+- 需实机验证：无卡状态拍照正常、语音打开相册显示「未检测到SD卡」不崩溃；引脚确认插卡后自动存卡/相册/语音翻页。
+
+## V0.1.1（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：「你好小白」最后一次软件手段——MultiNet 中文模型由 `mn6_cn`（3.68MB）换成更小的 `mn5q8_cn`（2.20MB），省约 1.48MB flash，运行时内存与算力开销同步下降。已核实 esp-sr 2.4.7（工程锁定版）含该模型与 Kconfig 符号（`SR_MN_CN_MULTINET5_RECOGNITION_QUANT8`）、S3 预编译库含 `multinet5_quantized8` 算子；固件按模型名通用加载，无需改 C++。
