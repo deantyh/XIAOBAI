@@ -2,7 +2,22 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.2.0（当前推荐版本）
+## V0.2.1（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：SD 卡激活——板型确认为 **GOOJUU（果云）ESP32-S3-CAM V1.6**，板载 TF 卡座硬连线 SDMMC 1-bit（CLK=39/CMD=38/D0=40，多来源交叉验证），固件从 SDSPI 共享总线切换到原生 SDMMC 1-bit。
+- **配套改线（用户执行，烧录前完成）**：扬声器 DOUT 39→**14**、BCLK 40→**48**（牺牲 WS2812 彩灯）；背光 BLK 留 38 与 SD_CMD 共享（SD 挂载后背光固定最亮，挂载失败则亮度调节正常）；电量检测/串口烧录保留。
+- SD 卡须 **FAT32**（exFAT 无法挂载）。
+- 保留：V0.2.0 全部功能（拍照存卡/相册/语音调取）、mn5q8「你好小白」、反色修复、12 表情、关闭 OTA。
+- 固件文件：
+  - `V0.2.1_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `cd474f100dbb1c7d76522662809dff1b`）
+  - `V0.2.1_bread-compact-wifi-s3cam-240x320-dl.zip`（3,969,493 字节，MD5 `595d8cfc57f5a650b6b8c4ceb466fc24`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.1`；含 SdPhotoStore/PhotoAlbum/self.album.*/jpeg 解码；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.1>
+- 云端构建：Actions run `48269590471`（commit `aad4c36`），success（一次通过）。
+- 需实机验证：改线+烧录后语音打开相册列出卡内照片、拍照存卡、语音翻页、扬声器发声正常。
+
+## V0.2.0（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：**SD 卡照片存储 + 屏幕相册 + 语音调取**（三阶段第二阶段）。拍照自动存卡（`/sdcard/DCIM/IMG_时间戳.jpg`，与 AI 上传同一份白平衡数据）；LVGL 相册完整版（3×3 缩略图网格 + 翻页 + 点选全屏 + 上一张/下一张/关闭）；MCP 语音工具 `self.album.open/show_latest/next/prev/close`。
