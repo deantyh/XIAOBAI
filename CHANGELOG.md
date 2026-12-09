@@ -16,6 +16,7 @@
 ### 修改 / Changed
 - **表情状态机**：`main/application.cc` 在唤醒瞬间显示 `surprised`（经 `Schedule()` 切回主线程），连接状态显示 `thinking`，聆听状态显示 `listening`；说话状态不覆盖表情，让服务器下发的 `happy`/`sad` 等生效；图片缺失时由字体图标兜底。
 - **消除开机双报错**：开机表情由 `robot_2` 改为 `neutral`，不再因该板表情包未声明 `robot_2` 而打印两条错误日志。
+- **固件版本命名修复**：根 `CMakeLists.txt` 的 `PROJECT_VER` 从 `2.6.0` 改为 `0.0.6`（`scripts/build.py` 的 zip 命名取自此处而非 `VERSION` 文件），使固件产物正确命名为 `v0.0.6_...zip` / `_merged.bin`。
 
 ### 验证 / Verification
 - 本地已验证：Python 语法、`custom` 唤醒词配置映射（S3 通过、ESP32 正确拒绝）、表情资源路径解析、12 张图片齐全、表情包体积 284KB（远小于 8MB assets 分区）。
