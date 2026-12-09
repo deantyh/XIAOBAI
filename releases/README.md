@@ -2,7 +2,24 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.2.3（当前推荐版本）
+## V0.2.4（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更（四项实机反馈一次解决）：
+  1. **照片按最大分辨率存储**：新增 `CaptureHighResJpeg()`——拍照存卡时摄像头临时重初始化为 JPEG 模式 + **OV5640 QSXGA（2592×1944，5MP）**，sensor 直出 JPEG 存卡后恢复预览管线。旧版照片是从 320×240 预览帧再编码的（分辨率太小）。拍照到存卡约 3–5 秒属预期。
+  2. **SD 写卡提速**：挂载先试 20MHz（BLK 干扰源已拔线移除），失败自动降级 400kHz 兜底。
+  3. **唤醒灵敏度补偿**：`CONFIG_CUSTOM_WAKE_WORD_THRESHOLD` 20 → 10（`-dl` 变体注入），补偿 V0.1.1 mn5q8 相对 mn6 的准确率下降；代价是误唤醒概率略升，频繁误唤醒可回调 15。
+  4. **缩略图黑/空修复**：esp_new_jpeg SIMD 16 字节对齐（解码输入/输出缓冲 + 存卡 JPEG 共三处）；全黑解码检测；失败时状态栏显示「相册 共N张 解码失败M」。
+- 保留：SD 挂载错误透出（V0.2.2）、打开相册自动重试挂载、SDMMC 1-bit（39/38/40）、扬声器 14/48、mn5q8 唤醒词、反色修复、关闭 OTA。
+- 固件文件：
+  - `V0.2.4_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `a03b68ae75d1c5ce46dd379c3a2b2179`）
+  - `V0.2.4_bread-compact-wifi-s3cam-240x320-dl.zip`（3,957,515 字节，MD5 `03d7c9c59b835c37e468e396a916bd54`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.4`；含 SdPhotoStore/PhotoAlbum/self.album.*/QSXGA 拍照路径（high-res capture 字符串）/「解码失败」状态栏文案；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.4>
+- 云端构建：Actions run `48325257401`（commit `d8db111`），success（首轮 DecodedImageLooksBlack 作用域错误，修正后通过）。
+- 需实机验证：①「拍一张照」导出应为 2592×1944；②「打开相册」缩略图显示（失败会显示解码失败计数）；③「你好小白」更灵敏、留意误唤醒；④存卡速度（若 >8 秒说明落在 400kHz 档）。
+
+## V0.2.3（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：针对 V0.2.2 实机反馈的修复尝试——①SD 挂载时钟 20MHz → **400kHz**（`SDMMC_FREQ_PROBING`），解决 20MHz 下 CSD/SCR 读取报 `ESP_ERR_INVALID_RESPONSE` 的信号完整性问题；②**彩灯驱动彻底移除**（`GetLed()` 返回 `NoLed`），消除 RMT 在音频启动后抢占 GPIO48 杀死 BCLK 的隐患。
