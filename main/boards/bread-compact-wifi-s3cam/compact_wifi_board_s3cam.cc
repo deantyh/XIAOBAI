@@ -277,7 +277,11 @@ public:
     }
 
     virtual Led* GetLed() override {
-        static SingleLed led(BUILTIN_LED_GPIO);
+        // V0.2.3: the WS2812 on GPIO48 was sacrificed for the speaker BCLK
+        // (TF slot rewiring). Return a no-op LED so no RMT driver touches
+        // GPIO48 — an RMT channel claiming the pin after I2S init would kill
+        // the audio bit clock.
+        static NoLed led;
         return &led;
     }
 

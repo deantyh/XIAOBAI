@@ -3,6 +3,25 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.3] - 2026-12-09
+
+小版本：针对 V0.2.2 实机两个反馈的修复尝试。
+
+### 反馈与对策
+1. **SD 挂载错误 `ESP_ERR_INVALID_RESPONSE`**：卡能应答但信号级失败。两个可疑因素一起修：
+   - **挂载时钟降到 400kHz**（`SDMMC_FREQ_PROBING`）：卡识别在 400kHz 后，CSD/SCR 读取按 max_freq 走——20MHz 在内部上拉+信号完整性不足时会出 INVALID_RESPONSE。先低速打通，验证后再提频。
+   - （备用诊断：若 400kHz 仍 INVALID_RESPONSE → 重点怀疑卡座接触/卡本身/V1.6 引脚差异，需换卡或重插卡试验。）
+2. **喇叭无声音**：用户是否已移线未确认。固件侧消除一个潜在故障源——**板载 WS2812 彩灯驱动（RMT）彻底移除**：`GetLed()` 改为返回 `NoLed` 空操作。此前 RMT 在音频启动后若抢占 GPIO48 会杀死 BCLK 导致无声；移除后 GPIO48 只归 I2S。若移线正确仍无声，下一步怀疑 DOUT/BCLK 线序对调。
+
+### 修改 / Changed
+- `main/boards/common/sd_photo_store.cc`：挂载时钟 20MHz → 400kHz。
+- `main/boards/bread-compact-wifi-s3cam/compact_wifi_board_s3cam.cc`：`GetLed()` 返回 `NoLed`（彩灯功能移除，GPIO48 完全归音频）。
+- `VERSION` / `CMakeLists.txt` → 0.2.3
+
+### 需实机验证 / Verification
+- 确认 2 根杜邦线已移（39→14、40→48，LRC 留 41），烧录本版后：喇叭应恢复发声（若仍无声，尝试把 14 和 48 上的两根线互换——DOUT/BCLK 可能接反）。
+- 语音「打开相册」看是否挂载成功；仍失败则报出新的错误码。
+
 ## [V0.2.2] - 2026-12-09
 
 小版本：**SD 挂载失败可诊断**。V0.2.1 实机反馈 SD 仍挂载失败（相册显示「未检测到SD卡」），但用户没有串口看不到具体原因。本版把挂载错误暴露到两个通道：

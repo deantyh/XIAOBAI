@@ -79,7 +79,11 @@ bool SdPhotoStore::RetryMount() {
 bool SdPhotoStore::TryMountLocked() {
     // Native SDMMC controller, 1-bit mode (GOOUUU ESP32-S3-CAM slot wiring).
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-    host.max_freq_khz = SDMMC_FREQ_DEFAULT;  // 20 MHz
+    // V0.2.3: mount at 400 kHz probing speed. Identification still runs at
+    // 400 kHz internally, but the CSD/SCR reads after OCR happen at this
+    // rate; 20 MHz caused ESP_ERR_INVALID_RESPONSE on this board (internal
+    // pullups + signal integrity). Can be raised once bring-up is proven.
+    host.max_freq_khz = SDMMC_FREQ_PROBING;
 
     sdmmc_slot_config_t slot_config = SDMMC_SLOT_CONFIG_DEFAULT();
     slot_config.width = 1;
