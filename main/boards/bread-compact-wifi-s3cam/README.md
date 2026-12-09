@@ -57,3 +57,9 @@ Xiaozhi Assistant -> Wake Word -> Custom Wake Word Threshold (%)
 | 说话中 | 保留服务器下发的表情（如 `happy` / `sad`） |
 
 服务器下发的表情若图片包中没有对应项，会自动回落到字体图标显示。
+
+# 屏幕显示极性（V0.0.9 修复）
+
+本板 240×320 ST7789 使用 `CONFIG_LCD_ST7789_240X320_NO_IPS`（Non-IPS）变体，即 `DISPLAY_INVERT_COLOR=false`。
+
+V0.0.1–V0.0.8 一直误用 IPS 变体（`invert=true`），导致面板对所有像素整体取反：深浅色主题背景黑白颠倒、白色机器人表情显示为黑色、拍照预览颜色失真。该标志是面板寄存器级，作用于 UI/图片/摄像头预览全部路径。若更换屏幕后再次出现整体反色，只需在 `config.json` 的 `sdkconfig_append` 中于 `CONFIG_LCD_ST7789_240X320` / `..._NO_IPS` 之间切换，不要改 `config.h` 的板级定义。

@@ -9,7 +9,7 @@
                 "camera_vflip": false
             },
             "sdkconfig_append": [
-                "CONFIG_LCD_ST7789_240X320=y"
+                "CONFIG_LCD_ST7789_240X320_NO_IPS=y"
             ]
         },
         {
@@ -19,7 +19,7 @@
                 "camera_vflip": false
             },
             "sdkconfig_append": [
-                "CONFIG_LCD_ST7789_240X320=y",
+                "CONFIG_LCD_ST7789_240X320_NO_IPS=y",
                 "CONFIG_BREAD_COMPACT_WIFI_CAM_POWER_MANAGEMENT=y",
                 "CONFIG_BREAD_COMPACT_WIFI_CAM_CAMERA_FIXES=y"
             ]

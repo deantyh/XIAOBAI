@@ -3,6 +3,35 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.0.9] - 2026-12-09
+
+修复从 V0.0.1 起就存在的**屏幕整体反色**问题（历史遗留，与唤醒词/表情改动无关）。
+
+### 根因 / Root cause
+- `config.h` 的 `CONFIG_LCD_ST7789_240X320`（IPS）分支设 `DISPLAY_INVERT_COLOR=true`，经 `esp_lcd_panel_invert_color(panel, true)` 使 LCD 面板对所有像素按位取反。该标志是面板寄存器级，**同时作用于三条独立渲染路径**：LVGL 主题 UI、PNG 表情图片、摄像头预览帧缓冲。
+- 因此用户同时观察到：深色主题（代码 `0x000000`）显示白底、浅色主题（`0xFFFFFF`）显示黑底；深蓝圆底+白色机器人的表情取反成橙黄底+**黑色**头像（即"黑色小人"）；拍照预览颜色失真。
+- 这也解释了 V0.0.1–V0.0.5 连续多版修摄像头白平衡"都不太理想"：白平衡在数据层修正，抵消不了显示层的整体取反。
+- RGB 元素顺序错只会导致红蓝互换，不会黑白颠倒，故排除 RGB order。
+
+### 修复 / Fixed
+- `main/boards/bread-compact-wifi-s3cam/config.json`：两个 build 变体的 LCD 配置由 `CONFIG_LCD_ST7789_240X320=y`（IPS, invert=true）切到项目现成的 `CONFIG_LCD_ST7789_240X320_NO_IPS=y`（Non-IPS, invert=false）。
+- 该变体在 `config.h` 中除 `DISPLAY_INVERT_COLOR` 外，其余 11 项（尺寸/镜像/swap/offset/RGB 顺序/背光/SPI 模式）与 IPS 分支完全一致，属严格单变量修改，不改板级已有定义、不新增变体。
+
+### 保留 / Unchanged
+- 唤醒词 WakeNet「你好小智」（V0.0.8 的稳定配置，不重启）；12 张小白表情；`--disable-ota-upgrade` 关闭自动 OTA。
+
+### 验证 / Verification
+- 本地已验证：config.json 合法、两分支逐项 diff 仅 `invert` 不同、build.py 能解析 `NO_IPS` 且 choice 内合法、版本一致性。
+- 需实机验证：主题深浅色背景正常、表情恢复为深蓝底白色机器人、拍照预览颜色正常、仍不重启。
+
+### 修改 / Changed（文件）
+- `main/boards/bread-compact-wifi-s3cam/config.json`
+- `VERSION`
+- `CMakeLists.txt`
+- `CHANGELOG.md`
+- `releases/README.md`
+- `main/boards/bread-compact-wifi-s3cam/README.md`
+
 ## [V0.0.8] - 2026-12-09
 
 诊断版本：唤醒词退回 V0.0.5 的 WakeNet 固定模型，用于验证 V0.0.6/0.7「联网后一直重启」是否由 MultiNet 自定义唤醒词大模型引起。本版相对 V0.0.7 **只改唤醒词一项**，表情与关闭自动 OTA 的设置均保留。
