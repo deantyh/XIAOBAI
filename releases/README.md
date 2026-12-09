@@ -2,7 +2,20 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.2.2（当前推荐版本）
+## V0.2.3（当前推荐版本）
+
+- 发布日期：2026-12-09
+- 主要变更：针对 V0.2.2 实机反馈的修复尝试——①SD 挂载时钟 20MHz → **400kHz**（`SDMMC_FREQ_PROBING`），解决 20MHz 下 CSD/SCR 读取报 `ESP_ERR_INVALID_RESPONSE` 的信号完整性问题；②**彩灯驱动彻底移除**（`GetLed()` 返回 `NoLed`），消除 RMT 在音频启动后抢占 GPIO48 杀死 BCLK 的隐患。
+- 保留：SD 诊断错误透出（V0.2.2）、打开相册自动重试挂载、SDMMC 1-bit（39/38/40）、扬声器 14/48（需用户移线）、mn5q8 唤醒词、反色修复、关闭 OTA。
+- 固件文件：
+  - `V0.2.3_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `536977506fd6b0c2c3fdfe15dc6d3822`）
+  - `V0.2.3_bread-compact-wifi-s3cam-240x320-dl.zip`（3,956,400 字节，MD5 `e5380dd463519c723875216640e67a8e`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.2.3`；含 SdPhotoStore/PhotoAlbum/self.album.*/jpeg 解码；含 mn5q8。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.2.3>
+- 云端构建：Actions run `48306671366`（commit `077323a`），success。
+- 需实机验证：移线后喇叭恢复发声（仍无声则互换 14/48 两线）；语音「打开相册」看 SD 是否挂载成功、报什么错误码。
+
+## V0.2.2（旧版）
 
 - 发布日期：2026-12-09
 - 主要变更：**SD 挂载失败可诊断**——V0.2.1 实机 SD 仍挂载失败但用户无串口看日志。`SdPhotoStore` 记录挂载错误码与名称；打开相册自动重试挂载（开机后插卡可识别）；相册界面显示具体错误；`self.album.open` 返回 `sd`/`error` 字段让语音直接播报原因。
