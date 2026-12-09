@@ -2,17 +2,31 @@
 
 本目录存放固件的本地副本，与 GitHub Release 保持一致。
 
-## V0.1.0（当前推荐版本）
+## V0.1.1（当前推荐版本）
 
 - 发布日期：2026-12-09
-- 主要变更：恢复「你好小白」自定义唤醒词（MultiNet `mn6_cn`），同时关闭唤醒词音频上传（`CONFIG_SEND_WAKE_WORD_DATA=n` + 编码任务编译期短路），消除编码任务栈（28KB PSRAM）、Opus 编码器与 32KB 缓存开销，缓解 V0.0.6/0.7 的联网重启。
+- 主要变更：「你好小白」最后一次软件手段——MultiNet 中文模型由 `mn6_cn`（3.68MB）换成更小的 `mn5q8_cn`（2.20MB），省约 1.48MB flash，运行时内存与算力开销同步下降。已核实 esp-sr 2.4.7（工程锁定版）含该模型与 Kconfig 符号（`SR_MN_CN_MULTINET5_RECOGNITION_QUANT8`）、S3 预编译库含 `multinet5_quantized8` 算子；固件按模型名通用加载，无需改 C++。
+- 保留：V0.1.0 关闭唤醒词音频上传（`CONFIG_SEND_WAKE_WORD_DATA=n` + 编码任务短路）、V0.0.9 反色修复（NO_IPS）、12 张小白表情、关闭自动 OTA。
+- 已知取舍：mn5q8 为量化 mn5 代模型，识别准确率理论略低于 mn6，唤醒灵敏度可能有轻微变化，需实机验证。
+- 固件文件：
+  - `V0.1.1_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（11,734,892 字节，MD5 `89e4adca1f33018708051da5cb41dc51`）
+  - `V0.1.1_bread-compact-wifi-s3cam-240x320-dl.zip`（3,892,701 字节，MD5 `b5d413a6f7b3eba52321a4df6f489b5f`；内含 merged-binary.bin，与 `_merged.bin` 字节一致）
+- 内部版本号核验：二进制内 `0.1.1`（偏移 0x20030）；含 `mn5q8`，**不含** `mn6_cn`；含 `ni hao xiao bai` 唤醒词。
+- 体积对比：比 V0.1.0 缩小 1,499,840 字节（13,234,732 → 11,734,892）。
+- GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.1.1>
+- 云端构建：Actions run `48254426387`（commit `646fbc17`），success。workflow 使用 `--wake-word custom5 --disable-ota-upgrade`。
+- 判定标准：本版若联网后仍重启 → 软件层面再无优化空间，基本锁定供电 brownout（改善：更粗短电源线、5V/2A 以上电源、电源入口加 470µF 以上电容），建议退回 V0.0.9 WakeNet 配置推进 V0.2.0 SD 卡功能。
+
+## V0.1.0（旧版）
+
+- 发布日期：2026-12-09
+- 主要变更：恢复「你好小白」自定义唤醒词（MultiNet `mn6_cn`），同时关闭唤醒词音频上传（`CONFIG_SEND_WAKE_WORD_DATA=n` + 编码任务编译期短路），消除编码任务栈（28KB PSRAM）、Opus 编码器与 32KB 缓存开销，缓解 V0.0.6/0.7 的联网重启。**实机反馈：联网仍重启**，触发 V0.1.1 换小模型。
 - 保留：V0.0.9 反色修复（NO_IPS）、12 张小白表情、关闭自动 OTA。
 - 固件文件：
-  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（大小/MD5 见 Release）
-  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl.zip`（内含 merged-binary.bin）
+  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl_merged.bin`（13,234,732 字节，MD5 `c34a31e446aaafa9142d2a42701b5b2a`）
+  - `V0.1.0_bread-compact-wifi-s3cam-240x320-dl.zip`（5,460,592 字节，MD5 `9a9678ea60344250561de633a1afa344`；内含 merged-binary.bin）
 - GitHub Release 下载：<https://github.com/deantyh/XIAOBAI/releases/tag/V0.1.0>
 - 云端构建：Actions run 见 Release 说明（commit 见 tag）。
-- 需实机验证：「你好小白」稳定唤醒、联网不重启。若仍重启 → 供电/PSRAM 硬件余量问题，需改善供电。
 
 ## V0.0.9（旧版）
 
