@@ -66,7 +66,9 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
             break;
         }
         size_t rgb_size = (size_t)info->width * info->height * 2;
-        rgb = (uint8_t*)heap_caps_malloc(rgb_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        // esp_new_jpeg uses SIMD on ESP32-S3 and requires 16-byte aligned
+        // input/output buffers; plain heap_caps_malloc does not guarantee it.
+        rgb = (uint8_t*)heap_caps_aligned_alloc(16, rgb_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (rgb == nullptr) {
             ESP_LOGE(TAG, "Failed to allocate %u bytes for decoded RGB565", (unsigned)rgb_size);
             break;
@@ -80,6 +82,11 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
         ret = jpeg_dec_process(dec, io);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "jpeg_dec_process failed: %d", ret);
+            break;
+        }
+        if (DecodedImageLooksBlack(rgb, rgb_size)) {
+            ESP_LOGE(TAG, "decoded image is all-black (%ux%u), treating as failure",
+                     (unsigned)info->width, (unsigned)info->height);
             break;
         }
         *out = rgb;
@@ -129,6 +136,26 @@ void FillImageDsc(lv_image_dsc_t* dsc, uint8_t* data, int w, int h) {
     dsc->data_size = (size_t)w * h * 2;
     dsc->data = data;
 }
+// V0.2.4: sample the decoded RGB565 buffer; if every sampled pixel is black
+// (0x0000), the decode silently produced garbage (e.g. SIMD misalignment) —
+// treat it as a failure so the slot is hidden and counted instead of showing
+// an empty black thumbnail.
+bool DecodedImageLooksBlack(const uint8_t* rgb565, size_t rgb_len) {
+    const size_t total = rgb_len / 2;
+    if (total == 0) {
+        return true;
+    }
+    const size_t step = total < 4096 ? 1 : total / 4096;  // sample <=~4k pixels
+    for (size_t i = 0; i < total; i += step) {
+        uint16_t px;
+        memcpy(&px, rgb565 + i * 2, sizeof(px));
+        if (px != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 const lv_font_t* PhotoAlbum::GetUiFont() {
@@ -505,7 +532,12 @@ void PhotoAlbum::RefreshStatusLabel() {
     lvgl_port_lock(0);
     int total_pages = ((int)photos_.size() + kPhotosPerPage - 1) / kPhotosPerPage;
     char label[64];
-    snprintf(label, sizeof(label), "相册 共%d张", (int)photos_.size());
+    if (decode_failed_ > 0) {
+        // V0.2.4: surface per-page decode failures on screen (no serial needed).
+        snprintf(label, sizeof(label), "相册 共%d张 解码失败%d", (int)photos_.size(), decode_failed_);
+    } else {
+        snprintf(label, sizeof(label), "相册 共%d张", (int)photos_.size());
+    }
     lv_label_set_text(status_label_, label);
     snprintf(label, sizeof(label), "%d / %d页", grid_page_ + 1, total_pages);
     lv_label_set_text(page_label_, label);
@@ -522,6 +554,7 @@ void PhotoAlbum::ClearThumbSlot(int slot) {
 
 void PhotoAlbum::LoadGridThumbs() {
     int first = grid_page_ * kPhotosPerPage;
+    decode_failed_ = 0;  // V0.2.4: reset per page load, shown in status label
     for (int i = 0; i < kPhotosPerPage; ++i) {
         int idx = first + i;
         lv_obj_t* img = thumb_imgs_[i];
@@ -538,6 +571,7 @@ void PhotoAlbum::LoadGridThumbs() {
         uint8_t* jpeg = nullptr;
         size_t jpeg_len = 0;
         if (!SdPhotoStore::GetInstance().ReadPhoto(photos_[idx], &jpeg, &jpeg_len)) {
+            ++decode_failed_;
             lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
             lvgl_port_unlock();
@@ -550,6 +584,7 @@ void PhotoAlbum::LoadGridThumbs() {
         bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h);
         free(jpeg);
         if (!decoded) {
+            ++decode_failed_;
             lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
             lvgl_port_unlock();
@@ -559,6 +594,7 @@ void PhotoAlbum::LoadGridThumbs() {
         uint8_t* thumb = (uint8_t*)heap_caps_malloc(kThumbW * kThumbH * 2,
                                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (thumb == nullptr) {
+            ++decode_failed_;
             heap_caps_free(rgb);
             lvgl_port_lock(0);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);

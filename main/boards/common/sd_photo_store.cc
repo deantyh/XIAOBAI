@@ -216,7 +216,10 @@ bool SdPhotoStore::ReadPhoto(const std::string& path, uint8_t** out, size_t* out
         fclose(f);
         return false;
     }
-    uint8_t* buf = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    // V0.2.4: 16-byte aligned — this buffer is fed straight into esp_new_jpeg,
+    // which uses SIMD on ESP32-S3 and requires aligned input. heap_caps_free()
+    // below is compatible with aligned allocations.
+    uint8_t* buf = (uint8_t*)heap_caps_aligned_alloc(16, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (buf == nullptr) {
         fclose(f);
         return false;

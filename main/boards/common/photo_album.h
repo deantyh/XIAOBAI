@@ -51,6 +51,7 @@ private:
     std::vector<std::string> photos_;
     int grid_page_ = 0;   // current grid page (0-based, 9 photos per page)
     int view_idx_ = 0;    // fullscreen photo index (newest-first)
+    int decode_failed_ = 0;  // V0.2.4: photos that failed to decode (shown in status label)
 
     // --- LVGL widgets (created lazily under display lock) ---
     lv_obj_t* root_ = nullptr;           // overlay container on lv_layer_top()

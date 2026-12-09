@@ -3,6 +3,29 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.4] - 2026-12-09
+
+小版本：修复「SD 挂载成功、相册列出 N 张，但**缩略图黑/空不显示**」。V0.2.3 实机（用户拔掉 BLK 线后）SD 挂载成功、相册显示「共4张 1/1页」、按钮正常——SD/列表/UI 链路全通，只剩 JPEG 解码→显示这一段失败。
+
+### 根因与对策
+1. **esp_new_jpeg SIMD 对齐要求**：esp_new_jpeg 在 ESP32-S3 上走 SIMD 解码，**输入/输出缓冲必须 16 字节对齐**，普通 `heap_caps_malloc` 不保证（头信息结构已对齐，本版补齐另两处）：
+   - 解码输出缓冲（RGB565）：`heap_caps_malloc` → `heap_caps_aligned_alloc(16, ...)`（photo_album.cc，V0.2.4 中途已改）
+   - 解码输入缓冲（JPEG 文件，`ReadPhoto`）：同样改 16 字节对齐（sd_photo_store.cc）。`heap_caps_free` 与对齐分配兼容，调用方无需改。
+2. **全黑检测兜底**：解码成功后抽样像素，若全部为 0（纯黑）判为失败——SIMD 对齐问题留下的脏数据不再以「黑图」形式出现，而是走失败路径（格子隐藏 + 计数）。
+3. **失败计数上屏**：状态栏在缩略图读取/解码/缩放任一失败时显示「相册 共N张 解码失败M」（本页 9 张范围），无串口也能判断故障层级。
+
+### 修改 / Changed
+- `main/boards/common/photo_album.cc`：输出缓冲 16 字节对齐；新增 `DecodedImageLooksBlack` 全黑检测；`LoadGridThumbs` 统计失败数；状态栏显示「解码失败N」。
+- `main/boards/common/sd_photo_store.cc`：`ReadPhoto` 读入缓冲改 `heap_caps_aligned_alloc(16, ...)`。
+- `main/boards/common/photo_album.h`：新增 `decode_failed_` 成员。
+- `VERSION` / `CMakeLists.txt` → 0.2.4
+
+### 需实机验证 / Verification
+- 烧录后喊「打开相册」：
+  - 缩略图显示 → 对齐修复生效；
+  - 仍黑但状态栏出现「解码失败N」→ 对齐未解决，重点怀疑**照片本身**：若 4 张是从电脑拷贝的可能是**渐进式 JPEG**（esp_new_jpeg 只支持 baseline）——换用小白自拍照或换卡测试；
+  - 状态栏无失败计数但格子空 → SD 读取层问题（不太可能，列表已通）。
+
 ## [V0.2.3] - 2026-12-09
 
 小版本：针对 V0.2.2 实机两个反馈的修复尝试。
