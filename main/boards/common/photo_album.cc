@@ -53,11 +53,14 @@ bool DecodedImageLooksBlack(const uint8_t* rgb565, size_t rgb_len) {
 }
 
 bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t* out_len,
-                        int* out_w, int* out_h, int max_w) {
+                        int* out_w, int* out_h, int max_w, int* out_black_pct) {
     *out = nullptr;
     *out_len = 0;
     *out_w = 0;
     *out_h = 0;
+    if (out_black_pct) {
+        *out_black_pct = -1;
+    }
 
     jpeg_dec_io_t* io = (jpeg_dec_io_t*)calloc(1, sizeof(jpeg_dec_io_t));
     jpeg_dec_header_info_t* info = (jpeg_dec_header_info_t*)heap_caps_aligned_alloc(
@@ -188,7 +191,9 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
                 ++nonzero_px;
             }
         }
-        decode_black_pct_ = (int)(100 - nonzero_px * 100 / total_px);
+        if (out_black_pct) {
+            *out_black_pct = (int)(100 - nonzero_px * 100 / total_px);
+        }
         *out = rgb;
         *out_len = data_size;
         *out_w = dst_w;
@@ -396,7 +401,7 @@ void PhotoAlbum::ShowFullscreen(int index) {
     int h = 0;
     // V0.2.5: fullscreen decodes at 640px width — enough for the 240x320
     // panel, and the only way a QSXGA photo fits in PSRAM.
-    bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 640);
+    bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 640, nullptr);
     free(jpeg);
     if (!decoded) {
         return;
@@ -697,7 +702,8 @@ void PhotoAlbum::LoadGridThumbs() {
         int w = 0;
         int h = 0;
         // V0.2.5: decode at thumbnail scale — full QSXGA decode does not fit PSRAM.
-        bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 320);
+        int black_pct = -1;
+        bool decoded = DecodeJpegToRgb565(jpeg, jpeg_len, &rgb, &rgb_len, &w, &h, 320, &black_pct);
         free(jpeg);
         if (!decoded) {
             ++decode_failed_;
@@ -716,6 +722,9 @@ void PhotoAlbum::LoadGridThumbs() {
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
             lvgl_port_unlock();
             continue;
+        }
+        if (decode_black_pct_ < 0) {
+            decode_black_pct_ = black_pct;  // report the first decoded photo
         }
         DownscaleRgb565(rgb, w, h, thumb, kThumbW, kThumbH);
         heap_caps_free(rgb);
