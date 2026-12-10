@@ -177,6 +177,18 @@ bool DecodeJpegToRgb565(const uint8_t* in, size_t in_len, uint8_t** out, size_t*
             ESP_LOGE(TAG, "decoded image is all-black (%dx%d), treating as failure", dst_w, dst_h);
             break;
         }
+        // V0.2.6 diagnostic: count non-black pixels (0x0000) so the on-screen
+        // status label can show how much real content the decoder produced.
+        const size_t total_px = data_size / 2;
+        size_t nonzero_px = 0;
+        for (size_t n = 0; n < total_px; ++n) {
+            uint16_t px;
+            memcpy(&px, rgb + n * 2, sizeof(px));
+            if (px != 0) {
+                ++nonzero_px;
+            }
+        }
+        decode_black_pct_ = (int)(100 - nonzero_px * 100 / total_px);
         *out = rgb;
         *out_len = data_size;
         *out_w = dst_w;
@@ -219,7 +231,8 @@ void FillImageDsc(lv_image_dsc_t* dsc, uint8_t* data, int w, int h) {
     memset(dsc, 0, sizeof(lv_image_dsc_t));
     dsc->header.magic = LV_IMAGE_HEADER_MAGIC;
     dsc->header.cf = LV_COLOR_FORMAT_RGB565;
-    dsc->header.flags = LV_IMAGE_FLAGS_ALLOCATED | LV_IMAGE_FLAGS_MODIFIABLE;
+    // V0.2.6: no flags — identical to the working camera preview
+    // (LvglAllocatedImage), which also leaves flags zeroed.
     dsc->header.w = w;
     dsc->header.h = h;
     dsc->header.stride = w * 2;
@@ -608,6 +621,9 @@ void PhotoAlbum::RefreshStatusLabel() {
     if (decode_failed_ > 0) {
         // V0.2.4: surface per-page decode failures on screen (no serial needed).
         snprintf(label, sizeof(label), "相册 共%d张 解码失败%d", (int)photos_.size(), decode_failed_);
+    } else if (decode_black_pct_ >= 0) {
+        // V0.2.6 diagnostic: how much of the last decoded image is black.
+        snprintf(label, sizeof(label), "相册 共%d张 黑%d%%", (int)photos_.size(), decode_black_pct_);
     } else {
         snprintf(label, sizeof(label), "相册 共%d张", (int)photos_.size());
     }
@@ -628,9 +644,35 @@ void PhotoAlbum::ClearThumbSlot(int slot) {
 void PhotoAlbum::LoadGridThumbs() {
     int first = grid_page_ * kPhotosPerPage;
     decode_failed_ = 0;  // V0.2.4: reset per page load, shown in status label
+    decode_black_pct_ = -1;
+
+    // V0.2.6 diagnostic: slot 0 shows a built-in red test pattern (pure
+    // 0xF800 RGB565, static buffer, no SD read / no JPEG decode). If the red
+    // block renders, the whole display path (widget + dsc + set_src + top
+    // layer) works and the black thumbnails are decode-data problems; if it
+    // does not render, the bug is in the widget/display path.
+    static uint16_t test_pattern[kThumbW * kThumbH];
+    static bool test_pattern_ready = false;
+    static lv_image_dsc_t test_dsc;
+    if (!test_pattern_ready) {
+        for (size_t n = 0; n < kThumbW * kThumbH; ++n) {
+            test_pattern[n] = 0xF800;  // full red
+        }
+        test_pattern_ready = true;
+    }
+
     for (int i = 0; i < kPhotosPerPage; ++i) {
         int idx = first + i;
         lv_obj_t* img = thumb_imgs_[i];
+
+        if (i == 0) {
+            lvgl_port_lock(0);
+            FillImageDsc(&test_dsc, (uint8_t*)test_pattern, kThumbW, kThumbH);
+            lv_image_set_src(img, &test_dsc);
+            lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
+            lvgl_port_unlock();
+            continue;
+        }
 
         if (idx >= (int)photos_.size()) {
             lvgl_port_lock(0);
