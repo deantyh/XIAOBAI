@@ -242,12 +242,32 @@ private:
 
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
+            // V0.2.7: this board has NO LVGL input device (TOUCH_BUTTON_GPIO=NC),
+            // so the album's on-screen < / > buttons can never fire CLICKED.
+            // Reuse the only physical key: while the album is open, a short
+            // press advances to the next photo/page; a long press goes back.
+            // When the album is closed, behaviour is unchanged (wake / config).
+            auto& album = PhotoAlbum::GetInstance();
+            if (album.IsOpen()) {
+                album.Next();
+                return;
+            }
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
                 EnterWifiConfigMode();
                 return;
             }
             app.ToggleChatState();
+        });
+        // V0.2.7: long press = previous photo/page while the album is open.
+        // iot_button uses the Kconfig default long-press time when
+        // long_press_time==0 (the constructor default), so no pin/config
+        // change is needed. The callback is a no-op when the album is closed.
+        boot_button_.OnLongPress([]() {
+            auto& album = PhotoAlbum::GetInstance();
+            if (album.IsOpen()) {
+                album.Prev();
+            }
         });
     }
 

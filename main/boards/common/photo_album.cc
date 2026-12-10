@@ -539,7 +539,9 @@ void PhotoAlbum::BuildUI() {
     lv_obj_set_size(prev_page_btn, 70, 32);
     lv_obj_align(prev_page_btn, LV_ALIGN_BOTTOM_LEFT, 8, -6);
     lv_obj_t* prev_page_lbl = lv_label_create(prev_page_btn);
-    lv_label_set_text(prev_page_lbl, "< 上一页");
+    // V0.2.7: this board has no touch/indev — on-screen buttons are visuals
+    // only. Label reflects the actual physical-key binding (BOOT long press).
+    lv_label_set_text(prev_page_lbl, "长按 上一页");
     if (font) {
         lv_obj_set_style_text_font(prev_page_lbl, font, 0);
     }
@@ -550,7 +552,7 @@ void PhotoAlbum::BuildUI() {
     lv_obj_set_size(next_page_btn, 70, 32);
     lv_obj_align(next_page_btn, LV_ALIGN_BOTTOM_RIGHT, -8, -6);
     lv_obj_t* next_page_lbl = lv_label_create(next_page_btn);
-    lv_label_set_text(next_page_lbl, "下一页 >");
+    lv_label_set_text(next_page_lbl, "单击 下一页");
     if (font) {
         lv_obj_set_style_text_font(next_page_lbl, font, 0);
     }
@@ -591,7 +593,9 @@ void PhotoAlbum::BuildUI() {
     }
     lv_obj_set_style_text_color(fs_label_, lv_color_hex(0xFFFFFF), 0);
 
-    static const char* nav_labels[3] = { "<", "关闭", ">" };
+    // V0.2.7: no indev on this board — labels are key hints, not tappable.
+    // BOOT short press = next, long press = previous, voice = close.
+    static const char* nav_labels[3] = { "长按 上一张", "语音关闭", "单击 下一张" };
     for (int i = 0; i < 3; ++i) {
         lv_obj_t* btn = lv_button_create(fs_container_);
         lv_obj_set_size(btn, hor / 3 - 12, kFsButtonH);
@@ -754,9 +758,11 @@ void PhotoAlbum::GridThumbClickCb(lv_event_t* e) {
 void PhotoAlbum::PageClickCb(lv_event_t* e) {
     auto* self = (PhotoAlbum*)lv_event_get_user_data(e);
     lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
-    // Determine direction from the button label.
+    // V0.2.7: labels are now key hints; detect direction by keyword instead
+    // of a leading '<'. These callbacks only fire if a touch indev is ever
+    // added; on this board navigation is via the BOOT key.
     const char* txt = lv_label_get_text((lv_obj_t*)lv_obj_get_child(btn, 0));
-    if (txt && txt[0] == '<') {
+    if (txt && strstr(txt, "上一页") != nullptr) {
         self->Prev();
     } else {
         self->Next();
@@ -767,9 +773,9 @@ void PhotoAlbum::FsNavClickCb(lv_event_t* e) {
     auto* self = (PhotoAlbum*)lv_event_get_user_data(e);
     lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
     const char* txt = lv_label_get_text((lv_obj_t*)lv_obj_get_child(btn, 0));
-    if (txt && txt[0] == '<') {
+    if (txt && strstr(txt, "上一张") != nullptr) {
         self->Prev();
-    } else if (txt && txt[0] == '>') {
+    } else if (txt && strstr(txt, "下一张") != nullptr) {
         self->Next();
     } else {
         self->ShowGrid();  // "关闭" returns to the grid view
