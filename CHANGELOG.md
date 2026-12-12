@@ -3,6 +3,34 @@
 本项目（XIAOBAI）的所有版本变更记录。版本号规则见 `VERSIONING.md`。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [V0.2.8] - 2026-12-12
+
+小版本：**修复相册黑屏（真凶）+ 恢复 BOOT 唤醒**。V0.2.7 实机反馈：相册缩略图与单张照片仍黑（状态栏「黑1%」证明解码数据正常）、BOOT 键点不动翻页、进入相册后唤醒不灵。
+
+### 根因（本次终于定位到真正的根因）
+1. **缩略图/全屏黑屏 = LVGL 9 图像缓存持有已释放缓冲**
+   - 三条独立证据交叉锁定：①V0.2.6 第 0 格红块能显示 → widget/dsc/set_src/图层链路正常；②状态栏「黑1%」→ JPEG 解码出的 RGB565 数据 99% 非黑，数据正确；③导出照片在电脑正常 → 拍照与 JPEG 编码正常。唯一可疑的是「解码数据 → 图像组件」这一步。
+   - LVGL 9.5 的图像缓存以 **`lv_image_dsc_t` 指针**为 key（`try_cache()` 里 `search_key.src = dsc->src`），缓存条目持有首次打开时基于 `dsc->data` 构建的 draw buffer。
+   - V0.2.0–V0.2.7 每次翻页/重开都 `free(old data)` → `malloc(new data)`，但 dsc 指针（`&thumbs_[i].dsc`、`&fs_dsc_`）不变。缓存命中后返回指向**已释放内存**的 draw buffer → 缩略图/全屏黑、空。
+   - 能正常显示的两条路径恰好都避开了这一点：红块用静态 data（永不变址），拍照预览每次 `new LvglAllocatedImage`（新 dsc 指针，缓存 miss）。
+2. **进入相册后唤醒不灵 = V0.2.7 把 BOOT 短按拦去翻页**
+   - V0.2.7 的 `OnClick` 里 `if (album.IsOpen()) { album.Next(); return; }` 短路了 `ToggleChatState()`，相册一开短按 BOOT 就不再唤醒/打断。
+
+### 修改 / Changed
+- `photo_album.cc`：
+  - 缩略图 9 个槽位与全屏 framebuffer 改为**永久缓冲、原地覆盖**（分配一次，永不 free）；dsc 与其永久绑定。移除 `ClearThumbSlot`/`Close` 里的 free。
+  - 全屏固定 320×240 缓冲（`kFsW/kFsH`），解码后原地 `DownscaleRgb565`。
+  - 每次加载仍重新 `lv_image_set_src` + `lv_obj_invalidate`（与已验证能显示的红块路径一致），确保原地更新的内容被重绘。
+  - 移除 V0.2.6 第 0 格红块诊断（真凶已定位，不再需要）。
+- `compact_wifi_board_s3cam.cc`：BOOT **短按永远 = 唤醒/打断**（恢复核心行为）；翻页改为**长按 = 下一张/下一页**；「上一张/上一页」保留语音指令 `self.album.prev`。屏幕提示文字同步更新。
+- `VERSION` / `CMakeLists.txt` → 0.2.8。
+
+### 未改动 / Known limitation
+- 语音「你好小白」变迟钝：阈值链路经核实**已生效**（build-custom.yml 用 `--wake-word custom5`，index.json 写入阈值 0.1，与 `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=10` 一致）。本版不臆改阈值（调更低会误唤醒激增），留待实机进一步区分是环境噪声/发音还是识别状态机冷却问题。
+
+### 需实机验证 / Verification
+- 烧录后：①「打开相册」缩略图应全部显示，状态栏不应再有黑格；②点一张进全屏应看到照片；③长按 BOOT 应能翻到下一张（顶部数字变）；④相册打开时短按 BOOT 应立即唤醒/打断。
+
 ## [V0.2.7] - 2026-12-10
 
 小版本：**BOOT 键翻页**——修复「相册翻页 / 照片翻页完全没反应」。V0.2.6 实机反馈：第 0 格红块正常显示（证明显示链路完好），但点「上一页/下一页」「< >」页码与数字完全不变。

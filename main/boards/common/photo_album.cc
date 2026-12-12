@@ -31,6 +31,12 @@ constexpr int kGridLeftPad = 3;
 
 constexpr int kFsButtonH = 40;
 constexpr int kFsTopH = 28;
+// V0.2.8: fixed fullscreen framebuffer. LVGL 9's image cache is keyed by the
+// lv_image_dsc_t pointer and keeps the data pointer from the first decode.
+// A stable buffer address means cache hits always reference valid, current
+// pixels instead of a freed buffer.
+constexpr int kFsW = 320;
+constexpr int kFsH = 240;
 
 // V0.2.4: sample the decoded RGB565 buffer; if every sampled pixel is black
 // (0x0000), the decode silently produced garbage (e.g. SIMD misalignment) —
@@ -407,23 +413,36 @@ void PhotoAlbum::ShowFullscreen(int index) {
         return;
     }
 
+    // V0.2.8 ROOT FIX: LVGL 9's image cache is keyed by the lv_image_dsc_t
+    // POINTER and retains the draw buffer built on first open. Allocating a
+    // fresh fs_data_ each photo (V0.2.0-0.2.7) made the cache keep pointing at
+    // the FREED buffer -> black screen. Allocate the framebuffer ONCE and
+    // overwrite it in place; keep fs_dsc_ bound to the same address forever.
+    if (fs_data_ == nullptr) {
+        fs_data_ = (uint8_t*)heap_caps_aligned_alloc(
+            16, (size_t)kFsW * kFsH * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (fs_data_ == nullptr) {
+            heap_caps_free(rgb);
+            return;
+        }
+        FillImageDsc(&fs_dsc_, fs_data_, kFsW, kFsH);  // permanent binding
+    }
+    DownscaleRgb565(rgb, w, h, fs_data_, kFsW, kFsH);
+    heap_caps_free(rgb);
+
     lvgl_port_lock(0);
-    uint8_t* old_data = fs_data_;
-    fs_data_ = rgb;
-    FillImageDsc(&fs_dsc_, fs_data_, w, h);
     view_idx_ = index;
     fullscreen_ = true;
     lv_obj_add_flag(grid_container_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(fs_container_, LV_OBJ_FLAG_HIDDEN);
-    lv_image_set_src(fs_image_, &fs_dsc_);
+    lv_image_set_src(fs_image_, &fs_dsc_);  // re-bind like the working red block
     char label[64];
     snprintf(label, sizeof(label), "第%d张 / 共%d张", index + 1, (int)photos_.size());
     lv_label_set_text(fs_label_, label);
-    // Release the previous image only after the widget points at the new one.
-    if (old_data) {
-        heap_caps_free(old_data);
-    }
+    // V0.2.8: invalidate so LVGL re-reads the (modified in-place) buffer even
+    // when the dsc pointer is unchanged and a cache entry exists.
+    lv_obj_invalidate(fs_image_);
     lvgl_port_unlock();
 }
 
@@ -436,13 +455,10 @@ void PhotoAlbum::Close() {
     lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);
     open_ = false;
     fullscreen_ = false;
-    for (int i = 0; i < kPhotosPerPage; ++i) {
-        ClearThumbSlot(i);
-    }
-    if (fs_data_) {
-        heap_caps_free(fs_data_);
-        fs_data_ = nullptr;
-    }
+    // V0.2.8: keep thumbs_/fs_data_ buffers alive across close/open. LVGL's
+    // image cache entries (keyed by dsc pointer) can outlive a Close(); freeing
+    // here leaves them holding dangling pointers -> black on next open.
+    // Buffers are reused in place on the next Open().
     lvgl_port_unlock();
 }
 
@@ -539,9 +555,9 @@ void PhotoAlbum::BuildUI() {
     lv_obj_set_size(prev_page_btn, 70, 32);
     lv_obj_align(prev_page_btn, LV_ALIGN_BOTTOM_LEFT, 8, -6);
     lv_obj_t* prev_page_lbl = lv_label_create(prev_page_btn);
-    // V0.2.7: this board has no touch/indev — on-screen buttons are visuals
-    // only. Label reflects the actual physical-key binding (BOOT long press).
-    lv_label_set_text(prev_page_lbl, "长按 上一页");
+    // V0.2.8: this board has no touch/indev — on-screen buttons are visuals
+    // only. BOOT short press = wake (never intercepted); long press = next.
+    lv_label_set_text(prev_page_lbl, "语音 上一页");
     if (font) {
         lv_obj_set_style_text_font(prev_page_lbl, font, 0);
     }
@@ -552,7 +568,7 @@ void PhotoAlbum::BuildUI() {
     lv_obj_set_size(next_page_btn, 70, 32);
     lv_obj_align(next_page_btn, LV_ALIGN_BOTTOM_RIGHT, -8, -6);
     lv_obj_t* next_page_lbl = lv_label_create(next_page_btn);
-    lv_label_set_text(next_page_lbl, "单击 下一页");
+    lv_label_set_text(next_page_lbl, "长按 下一页");
     if (font) {
         lv_obj_set_style_text_font(next_page_lbl, font, 0);
     }
@@ -593,9 +609,9 @@ void PhotoAlbum::BuildUI() {
     }
     lv_obj_set_style_text_color(fs_label_, lv_color_hex(0xFFFFFF), 0);
 
-    // V0.2.7: no indev on this board — labels are key hints, not tappable.
-    // BOOT short press = next, long press = previous, voice = close.
-    static const char* nav_labels[3] = { "长按 上一张", "语音关闭", "单击 下一张" };
+    // V0.2.8: no indev on this board — labels are key hints, not tappable.
+    // BOOT short press = wake, long press = next, voice = previous / close.
+    static const char* nav_labels[3] = { "语音 上一张", "语音关闭", "长按 下一张" };
     for (int i = 0; i < 3; ++i) {
         lv_obj_t* btn = lv_button_create(fs_container_);
         lv_obj_set_size(btn, hor / 3 - 12, kFsButtonH);
@@ -643,10 +659,16 @@ void PhotoAlbum::RefreshStatusLabel() {
 }
 
 void PhotoAlbum::ClearThumbSlot(int slot) {
-    if (thumbs_[slot].data) {
-        heap_caps_free(thumbs_[slot].data);
-        thumbs_[slot].data = nullptr;
-        memset(&thumbs_[slot].dsc, 0, sizeof(lv_image_dsc_t));
+    // V0.2.8: no longer free the buffer here — thumbs_[slot].data is a permanent
+    // framebuffer bound to thumbs_[slot].dsc for the lifetime of the album
+    // (LVGL image cache is keyed by the dsc pointer). Just make sure the dsc has
+    // a valid, permanent binding so a cache hit always points to live memory.
+    if (thumbs_[slot].data == nullptr) {
+        thumbs_[slot].data = (uint8_t*)heap_caps_malloc(
+            (size_t)kThumbW * kThumbH * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (thumbs_[slot].data != nullptr) {
+            FillImageDsc(&thumbs_[slot].dsc, thumbs_[slot].data, kThumbW, kThumbH);
+        }
     }
 }
 
@@ -655,37 +677,12 @@ void PhotoAlbum::LoadGridThumbs() {
     decode_failed_ = 0;  // V0.2.4: reset per page load, shown in status label
     decode_black_pct_ = -1;
 
-    // V0.2.6 diagnostic: slot 0 shows a built-in red test pattern (pure
-    // 0xF800 RGB565, static buffer, no SD read / no JPEG decode). If the red
-    // block renders, the whole display path (widget + dsc + set_src + top
-    // layer) works and the black thumbnails are decode-data problems; if it
-    // does not render, the bug is in the widget/display path.
-    static uint16_t test_pattern[kThumbW * kThumbH];
-    static bool test_pattern_ready = false;
-    static lv_image_dsc_t test_dsc;
-    if (!test_pattern_ready) {
-        for (size_t n = 0; n < kThumbW * kThumbH; ++n) {
-            test_pattern[n] = 0xF800;  // full red
-        }
-        test_pattern_ready = true;
-    }
-
     for (int i = 0; i < kPhotosPerPage; ++i) {
         int idx = first + i;
         lv_obj_t* img = thumb_imgs_[i];
 
-        if (i == 0) {
-            lvgl_port_lock(0);
-            FillImageDsc(&test_dsc, (uint8_t*)test_pattern, kThumbW, kThumbH);
-            lv_image_set_src(img, &test_dsc);
-            lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
-            lvgl_port_unlock();
-            continue;
-        }
-
         if (idx >= (int)photos_.size()) {
             lvgl_port_lock(0);
-            ClearThumbSlot(i);
             lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
             lvgl_port_unlock();
             continue;
@@ -717,28 +714,37 @@ void PhotoAlbum::LoadGridThumbs() {
             continue;
         }
 
-        uint8_t* thumb = (uint8_t*)heap_caps_malloc(kThumbW * kThumbH * 2,
-                                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (thumb == nullptr) {
-            ++decode_failed_;
-            heap_caps_free(rgb);
-            lvgl_port_lock(0);
-            lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
-            lvgl_port_unlock();
-            continue;
+        // V0.2.8 ROOT FIX: permanent per-slot framebuffer, bound to a permanent
+        // dsc once. Never free/realloc on each load — LVGL 9 caches decoded
+        // images by the dsc POINTER; swapping the underlying data made the
+        // cache show a freed buffer (black). Decode into the SAME buffer.
+        if (thumbs_[i].data == nullptr) {
+            thumbs_[i].data = (uint8_t*)heap_caps_malloc(
+                (size_t)kThumbW * kThumbH * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (thumbs_[i].data == nullptr) {
+                ++decode_failed_;
+                heap_caps_free(rgb);
+                lvgl_port_lock(0);
+                lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
+                lvgl_port_unlock();
+                continue;
+            }
+            FillImageDsc(&thumbs_[i].dsc, thumbs_[i].data, kThumbW, kThumbH);
+            lv_image_set_src(img, &thumbs_[i].dsc);  // bind once, permanently
         }
         if (decode_black_pct_ < 0) {
             decode_black_pct_ = black_pct;  // report the first decoded photo
         }
-        DownscaleRgb565(rgb, w, h, thumb, kThumbW, kThumbH);
+        DownscaleRgb565(rgb, w, h, thumbs_[i].data, kThumbW, kThumbH);
         heap_caps_free(rgb);
 
         lvgl_port_lock(0);
-        ClearThumbSlot(i);
-        thumbs_[i].data = thumb;
-        FillImageDsc(&thumbs_[i].dsc, thumb, kThumbW, kThumbH);
+        // V0.2.8: re-bind every load, exactly like the working red test block.
+        // The buffer address is permanent, but repeating set_src mirrors the
+        // one path already proven to render on this board/LVGL build.
         lv_image_set_src(img, &thumbs_[i].dsc);
         lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_invalidate(img);
         lvgl_port_unlock();
     }
 }

@@ -241,17 +241,11 @@ private:
 #endif
 
     void InitializeButtons() {
+        // V0.2.8: BOOT short press is ALWAYS wake/interrupt — restored to the
+        // core behaviour. V0.2.7 wrongly intercepted it for album paging, which
+        // made wake feel dead whenever the album was open. Paging now uses long
+        // press only; "previous" stays available via voice (self.album.prev).
         boot_button_.OnClick([this]() {
-            // V0.2.7: this board has NO LVGL input device (TOUCH_BUTTON_GPIO=NC),
-            // so the album's on-screen < / > buttons can never fire CLICKED.
-            // Reuse the only physical key: while the album is open, a short
-            // press advances to the next photo/page; a long press goes back.
-            // When the album is closed, behaviour is unchanged (wake / config).
-            auto& album = PhotoAlbum::GetInstance();
-            if (album.IsOpen()) {
-                album.Next();
-                return;
-            }
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
                 EnterWifiConfigMode();
@@ -259,14 +253,13 @@ private:
             }
             app.ToggleChatState();
         });
-        // V0.2.7: long press = previous photo/page while the album is open.
-        // iot_button uses the Kconfig default long-press time when
-        // long_press_time==0 (the constructor default), so no pin/config
-        // change is needed. The callback is a no-op when the album is closed.
+        // Long press while the album is open = next photo/page. No effect when
+        // the album is closed, so normal long-press behaviour is untouched.
+        // long_press_time==0 uses the component's Kconfig default (no pin change).
         boot_button_.OnLongPress([]() {
             auto& album = PhotoAlbum::GetInstance();
             if (album.IsOpen()) {
-                album.Prev();
+                album.Next();
             }
         });
     }
